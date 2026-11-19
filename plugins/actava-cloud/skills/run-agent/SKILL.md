@@ -1,6 +1,6 @@
 ---
 name: "run-agent"
-description: "Deploy and exercise an ACTAVA agent end to end from Claude Code or Codex over the platform MCP server — import an agent JSON, enable remote execution, make a version live, then run it (single runs with the platform MCP tools, batches with the bundled scripts), with or without file attachments, poll status, resume approval pauses, export run history, and analyze the exports. Use when the user wants to import/deploy/promote/version an ACTAVA (ACTAVA) agent, run an agent from the API or a script, send files/PDFs/attachments to an agent run, load-test or batch-run an agent, check why an agent run failed, or pull token/credit/tool-call data out of run exports. Covers staging (api.stg.actava.ai) by default, and any other environment, a local stack included, through ACTAVA_BASE_URL."
+description: "Deploy and exercise an ACTAVA agent end to end from Claude Code or Codex over the platform MCP server — import an agent JSON, enable remote execution, make a version live, then run it (single runs with the platform MCP tools, batches with the bundled scripts), with or without file attachments, poll status, resume approval pauses, export run history, and analyze the exports. Use when the user wants to import/deploy/promote/version an ACTAVA (ACTAVA) agent, run an agent from the API or a script, send files/PDFs/attachments to an agent run, load-test or batch-run an agent, check why an agent run failed, or pull token/credit/tool-call data out of run exports. Runs in the environment the connection and the project use (whoami and the project's .env say which; a customer's is production), in a test org, never assuming one."
 ---
 
 # ACTAVA agent ops
@@ -11,14 +11,21 @@ hours, so read it before the walkthrough.
 
 **Use the platform MCP tools.** If they aren't connected, stop and tell the user how
 to connect (Claude Code, Codex, or a connector in Claude Desktop for Cowork; the steps for each are at `https://cloud.actava.ai/install`): the server is
-`https://cloud.actava.ai/stg`, with their own key as
+`https://cloud.actava.ai/prod`, with their own key for their test org as
 `Authorization: Bearer <ACTAVA_API_KEY>`.
+
+**Which environment, which org.** Run in the environment the connection and the project
+use, never one you pick: `whoami` names it (`environment`), and the project's `.env` names
+the project's (`ACTAVA_ENV`). For a customer that is production; ACTAVA's own team
+usually works on its staging environment. Imports, go-live and test runs belong in a
+**test org**, never in an org that serves real users: for an agent that does, the
+release goes through `release-version`, which asks before each write.
 
 **Run output enters this conversation, and the scripts write it to disk.** Use
 synthetic inputs for every run and every batch; never paste or fetch real
 customer records.
 
-**Is this pack current?** This skill is part of **actava-cloud 0.8.0**. Once per session,
+**Is this pack current?** This skill is part of **actava-cloud 0.9.0**. Once per session,
 when the platform MCP tools are connected, call `whoami` and read `plugins.latest`: if
 it names a newer actava-cloud, tell the user once, with the update in `plugins.update`,
 then carry on. The tools themselves are already current.
@@ -165,10 +172,12 @@ says otherwise stops it before anything is sent (unset it). With no such `.env`,
 (Cowork, CI). Never the home folder's `.env`, never a keychain. The first stderr line says which org:
 `ACTAVA: <org> (<env>, <base>), key from <file>`. Run the scripts from the project folder.
 
-**Any environment.** Every script reads its API base from `ACTAVA_BASE_URL`, else `ACTAVA_ENV`'s
-(default `https://api.stg.actava.ai`): `actava_run.py`, `actava_run_attach.py`,
-`check_promoted.py` and `run_and_verify.sh` alike. Set it to the base of the environment
-the MCP session uses: `https://api.dev.actava.ai` for dev, or `whoami`'s
+**Any environment, never a default.** Every script reads its API base from `ACTAVA_BASE_URL`,
+else `ACTAVA_ENV`'s (`prod`, `stg` or `dev`): `actava_run.py`, `actava_run_attach.py`,
+`check_promoted.py` and `run_and_verify.sh` alike. With neither set, in the shell or the
+project's `.env`, a script stops before sending anything and says how to set one
+(`export ACTAVA_ENV=prod`, or `login.mjs --env <prod|stg|dev>` in the project folder). Set
+it to the environment the MCP session uses (`whoami`'s `environment`), or to `whoami`'s
 `connection.api_base` when it has one (a local stack, e.g. `ACTAVA_BASE_URL=http://localhost:8080`).
 The key must belong to an org on that same base; a `.env` that `login.mjs` wrote already holds
 the pair. The older name `ACTAVA_BASE` is still read.
@@ -180,7 +189,7 @@ on the user's machine is out of its reach), results
 land in the sandbox's `~/.actava/runs` (hand the user what they need from them),
 and there is no desktop notification.
 
-The API base is `ACTAVA_BASE_URL` (staging, `https://api.stg.actava.ai`, by default), auth header `X-API-Key` (or
+The API base is `ACTAVA_BASE_URL` (production is `https://api.actava.ai`; there is no default), auth header `X-API-Key` (or
 `Authorization: Bearer`). The machine-readable contract is
 `https://cloud.actava.ai/openapi.json`; check it before guessing at a payload.
 Key permissions: `read` (list/status/results/files), `write` (run, continue,
@@ -270,7 +279,7 @@ run_and_verify.sh <AGENT_ID>` verifies the rest of the same session.
 `run_agent` takes attachments, and so does the REST API. For one run with files,
 `actava_run_attach.py`; for a batch or the verify template, `ACTAVA_FILES` on
 `actava_run.py` / `run_and_verify.sh`. All three check arrival. Schema
-confirmed empirically against staging (2026-07-20):
+confirmed empirically on a real run (ACTAVA's staging environment, 2026-07-20):
 
 ```json
 "attachments": [

@@ -1,36 +1,42 @@
 ---
 name: create-agent
-description: Create a new ACTAVA agent from customer requirements, end to end, from Claude Code or Codex over the platform MCP server — run requirements intake (turn a customer roadmap, audit spreadsheet, target JSON schema, and sample forms into a build spec via the "POC Delta" method), design the config from proven POC patterns including the deterministic-skill, continue-session HITL, and pull-merge-diff-push write-back patterns, author the agent export JSON, wire up MCP servers and platform skills, import and promote it, and smoke-test the first 2-3 cases, all through platform MCP tools with no browser. Use when the user wants to build/create/design a new ACTAVA (ACTAVA) agent for a customer or POC, turn customer requirements into an agent, map a form to a target schema, or stand up an agent on staging. Hands off to run-agent / deploy-version for larger API test sets.
+description: Create a new ACTAVA agent from customer requirements, end to end, from Claude Code or Codex over the platform MCP server — run requirements intake (turn a customer roadmap, audit spreadsheet, target JSON schema, and sample forms into a build spec via the "POC Delta" method), design the config from proven POC patterns including the deterministic-skill, continue-session HITL, and pull-merge-diff-push write-back patterns, author the agent export JSON, wire up MCP servers and platform skills, import and promote it, and smoke-test the first 2-3 cases, all through platform MCP tools with no browser. Use when the user wants to build/create/design a new ACTAVA (ACTAVA) agent for a customer or POC, turn customer requirements into an agent, map a form to a target schema, or stand up an agent in a test org. Hands off to run-agent / deploy-version for larger API test sets.
 ---
 
 # ACTAVA agent builder
 
-Turns customer requirements into a running, smoke-tested agent on staging (or on
-the environment the session is connected to: see "Which environment").
+Turns customer requirements into a running, smoke-tested agent in a test org, in
+the environment the session is connected to (see "Which environment").
 Five phases: **confirm the org → design → author JSON → wire & import → make it
 runnable & smoke-test**. Larger test harnesses are NOT this skill's job — see
 Handoff at the end.
 
 **Use the platform MCP tools.** If they aren't connected, stop and tell the user how
 to connect (Claude Code, Codex, or a connector in Claude Desktop for Cowork; the steps for each are at `https://cloud.actava.ai/install`): the server is
-`https://cloud.actava.ai/stg` for a POC build (`/dev` for dev), with their own key as
+`https://cloud.actava.ai/prod`, with their own key for their test org as
 `Authorization: Bearer <ACTAVA_API_KEY>`.
 
-**Which environment.** If the tools are already connected, build where they point;
-don't reconnect to staging. `whoami` says where: its `connection.api_base`, when
-present, is the base the calls really go to (a local stack such as
-`http://localhost:8080`, or a preview API), and the agents and sessions exist only
-there. Use that base for anything outside the tools: the CLI and the scripts below
-(see "The `actava-cloud` CLI"), and any REST example. Prod is never a build target.
+**Which environment.** Build in the environment the connection and the project use;
+never switch it yourself. `whoami` names it (`environment`), and the project folder's
+`.env` names the project's (`ACTAVA_ENV`, which `login.mjs` writes). For a customer that
+is production (`/prod`); ACTAVA's own team usually builds on its staging environment.
+`whoami`'s `connection.api_base`, when present, is the base the calls really go to (a
+local stack such as `http://localhost:8080`, or a preview API), and the agents and
+sessions exist only there. Use that base for anything outside the tools: the CLI and
+the scripts below (see "The `actava-cloud` CLI"), and any REST example. The scripts
+assume no environment: with neither `ACTAVA_ENV` nor `ACTAVA_BASE_URL` set, in the shell
+or the project's `.env`, they stop and say how to set one.
 
 **Run output enters this conversation.** Use synthetic inputs; never paste or
 fetch real customer records (no real names, member or provider ids, dates of
-birth, phone numbers or emails). Staging POC data is synthetic too until the
-team confirms otherwise.
+birth, phone numbers or emails). Data in a test org is synthetic too until the
+user confirms otherwise.
 
-**The key.** Build in your own staging POC org (or your own org on the local stack
-or dev environment the session uses), where you are an org admin, with
-an `admin`-tier key you own. Never a customer's org, never prod. Several steps
+**The key.** Build in a **test org** (or project) of your own, in the environment the
+session uses, where you are an org admin, with an `admin`-tier key you own. Never an
+org that serves real users: this skill imports, activates skills and goes live
+without asking at each step, which is right only where no real user is served. To
+change an agent that serves real users, use `release-version`. Several steps
 need an org-admin owner whatever the key tier: registering MCP servers,
 activating and promoting skills, `set_agent_live`, every Agent Workspace tool
 (Phase 5), webhooks and connector writes. Without that, stop at
@@ -54,7 +60,7 @@ never install a package called `actava-cloud` (any package of that name is not o
   user what to remove, by id, and that it needs the `actava-cloud` CLI, not published yet (or an org admin in
   the dashboard); never call the REST route yourself to do it.
 
-**Is this pack current?** This skill is part of **actava-cloud 0.8.0**. Once per session,
+**Is this pack current?** This skill is part of **actava-cloud 0.9.0**. Once per session,
 when the platform MCP tools are connected, call `whoami` and read `plugins.latest`: if
 it names a newer actava-cloud, tell the user once, with the update in `plugins.update`,
 then carry on. The tools themselves are already current.
@@ -112,8 +118,8 @@ Call `whoami`: the org it names (`organization`), the key's tier (`key.permissio
 when present, `connection.api_base` (the environment the calls really reach; see "Which
 environment"). Say them to the user. Then call `list_agents` (with `include_non_live:
 true`) and check the agents are the org you expect. **Every import and write below lands in the key's org.** If they
-look like anything else — a customer's org, a shared org you didn't mean, prod —
-STOP and tell the user.
+look like anything else — an org that serves real users, a customer's org, a shared
+org you didn't mean — STOP and tell the user.
 
 ## Phase 1 — Design the agent from requirements
 

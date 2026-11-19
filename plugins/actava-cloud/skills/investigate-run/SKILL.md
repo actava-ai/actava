@@ -10,12 +10,13 @@ engineer can act on without asking a question back. Ground truth is what each
 tool returned, never the run's status and never what the agent wrote about
 itself.
 
-**Use the platform MCP tools on the customer org's connection.** If they aren't
-connected, stop and tell the user how to connect (Claude Code, Codex, or a
+**Use the platform MCP tools on the connection to the org the run happened in.** If
+they aren't connected, stop and tell the user how to connect (Claude Code, Codex, or a
 connector in Claude Desktop for Cowork; the steps for each are at
-`https://cloud.actava.ai/install`). A customer's live org is
-`https://cloud.actava.ai/prod` and its staging org
-`https://cloud.actava.ai/stg`, each with a key for that org as
+`https://cloud.actava.ai/install`). A customer's orgs, the ones serving real users
+and their test orgs alike, are on `https://cloud.actava.ai/prod`; ACTAVA's own team
+also reads runs on its other environments. Read the run in the environment the
+connection uses (`whoami` names it), with a key for that org as
 `Authorization: Bearer <ACTAVA_API_KEY>`. `export_session` needs an admin key, and
 `diff_agent_versions` a write key owned by a developer, admin or owner.
 
@@ -26,7 +27,7 @@ session: never paste or send it into the note, a ticket or a chat. Describe a
 value by its shape ("a 10-character member id", "an empty array"), never by the
 value. A reproduction you run uses synthetic input.
 
-**Is this pack current?** This skill is part of **actava-cloud 0.8.0**. Once per session,
+**Is this pack current?** This skill is part of **actava-cloud 0.9.0**. Once per session,
 when the platform MCP tools are connected, call `whoami` and read `plugins.latest`: if
 it names a newer actava-cloud, tell the user once, with the update in `plugins.update`,
 then carry on. The tools themselves are already current.
@@ -121,10 +122,9 @@ evidence is the run's own record, its status and error code.
 
 ## 2. Read the trace, call by call
 
-On staging and dev: `export_session` with `summary: false` (admin key). It is
-not available on production: there, read the trace from `get_session`
-(`events_summary`, with `events_omitted`) and the files from
-`list_session_files`.
+`export_session` with `summary: false` (admin key), where the environment serves it.
+It is not available on production: there, read the trace from `get_session`
+(`events_summary`, with `events_omitted`) and the files from `list_session_files`.
 
 - **Pair each tool call with its result by `tool_call_id`.** One call can span
   several events (arguments in one, the result in a later one), so never assume
@@ -208,12 +208,10 @@ whether other agents or orgs show the same signature.
   error code (`TURN_CAPACITY`, a 5xx, an engine error with no tool fault behind
   it), a tool status that disagrees with its result, events or files missing
   from the record, an MCP server the platform could not reach while the server
-  is up. When a fix exists, name the commit or PR and where it runs: the
-  `where_deployed.py` script in the release-version skill's scripts folder
-  (`python3 where_deployed.py <repo-or-service> <PR or commit>`; it reads only)
-  says included, not included or unknown per environment. "Fixed by PR 1412,
-  included in dev and stg, unknown in prd" — never "fixed" for an environment
-  that doesn't say included.
+  is up. The platform's fix is ACTAVA's to ship: the note says what is needed, and
+  when a fix exists, names it and the environments it is included in, only as ACTAVA
+  says it ("included in production"); ACTAVA's team checks that. Never "fixed" for an environment nobody has
+  checked; there it is unknown.
 - When the evidence points at the customer's own system (their server refusing
   the call, their data), say that, with the response that shows it.
 - When the trace can't settle it, say which read is missing.
@@ -237,8 +235,7 @@ start).
 
 The Agent Dashboard (`/agents/directory`) has tabs for what the platform tools
 can't reach, visible while the page header's "New dashboard · Beta" switch is
-on, where the environment has them (dev first; staging and prod follow the
-release).
+on, where the environment has them.
 
 - **Health** (`?tab=health`): "Why runs failed" groups the org's failed runs by
   cause across agents, ids folded, which settles step 5 (one run or a pattern)

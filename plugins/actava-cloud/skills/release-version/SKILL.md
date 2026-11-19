@@ -10,12 +10,13 @@ result — not when it is merged, imported or set live. This skill walks one
 version from "created" to "proven", and stops at every point where a person has
 to decide.
 
-**Use the platform MCP tools on the customer org's connection.** If they aren't
-connected, stop and tell the user how to connect (Claude Code, Codex, or a
+**Use the platform MCP tools on the connection to the org the live agent runs in.** If
+they aren't connected, stop and tell the user how to connect (Claude Code, Codex, or a
 connector in Claude Desktop for Cowork; the steps for each are at
-`https://cloud.actava.ai/install`). A customer's live org is
-`https://cloud.actava.ai/prod` and its staging org
-`https://cloud.actava.ai/stg`, each with a key for that org as
+`https://cloud.actava.ai/install`). A customer's orgs, the one serving real users and
+its test org alike, are on `https://cloud.actava.ai/prod`; ACTAVA's own team also
+releases on its other environments. Release in the environment the connection uses
+(`whoami` names it), with a key for that org as
 `Authorization: Bearer <ACTAVA_API_KEY>`. Exporting and diffing cards and
 benchmarking need a write key owned by a developer, admin or owner; making a
 version live needs an org admin.
@@ -25,7 +26,7 @@ content only as far as a check needs and the customer's agreements allow.
 Patient data stays in the session: never paste or send it into a release note,
 a ticket or a chat. Any run this skill starts uses synthetic input.
 
-**Is this pack current?** This skill is part of **actava-cloud 0.8.0**. Once per session,
+**Is this pack current?** This skill is part of **actava-cloud 0.9.0**. Once per session,
 when the platform MCP tools are connected, call `whoami` and read `plugins.latest`: if
 it names a newer actava-cloud, tell the user once, with the update in `plugins.update`,
 then carry on. The tools themselves are already current.
@@ -62,7 +63,7 @@ The platform MCP tools this skill uses: `get_agent`, `get_agent_version`,
 The one exception is the smoke set (step 4a): one yes names its runs and their price, and covers exactly those.
 Never hand any step of this release to the `deploy-version`,
 `create-agent` or `run-agent` skill: their import, go-live and run
-steps write without asking, which is right on a staging POC and wrong here.
+steps write without asking, which is right in a test org and wrong here.
 
 ## 1. Pin what is live now
 
@@ -231,35 +232,12 @@ the rollback target. Read its `changes`.
 - Compare with step 1, in whole percentage points, the way `org_health` does:
   below 80% is failing; a fall of 10 points or more from a baseline of 90% or
   better is a drop. Either one makes the release worse.
-- **A fix that shipped as code** (a backend, agent-runtime or dashboard change,
-  not an agent version): merged is not deployed. Before "fixed" or "live", run
-  `scripts/where_deployed.py` from this skill's folder for the customer's
-  environment:
-
-  ```bash
-  python3 scripts/where_deployed.py actava-backend 1412 --env prd      # a repo: every service built from it
-  python3 scripts/where_deployed.py cortex-agent 7cf927f9 --env prd   # one service: just that one
-  ```
-
-  It reads what each environment publishes it runs and asks GitHub, with the
-  user's own `gh` sign-in, whether that build contains the commit. It reads
-  only. `included` is the proof; `not included` and `unknown` are not (an
-  environment that publishes no sha is unknown, never "not deployed").
-  - **A repo's services can disagree.** The line says which one held the repo
-    back ("held back by actava-worker"); name the service the fix lives in to
-    check just that one.
-  - **`unknown`, as prd mostly reads today** (its build record names no sha for
-    the backend, the worker, the router or admin's `_meta` entry): read the
-    release manifest. The script prints its URL when the environment publishes
-    one (stg and prd do); otherwise it is the newest `releases/<env>/*.json` in
-    actava-metarepo. Its `repos` gives the sha each repo was released at; compare
-    the fix against it with `gh api repos/actava-ai/<repo>/compare/<fix>...<that sha> --jq .status`
-    (ahead or identical: included).
-  - **`not included` is git ancestry:** a change squashed or cherry-picked into
-    the deployed branch under another sha reads `not included`. Check the release
-    manifest before saying it isn't there.
-
-  Then the real-run check above, on the customer's agent.
+- **A fix that shipped as code** (a platform change, not an agent version): merged
+  is not deployed, and a platform fix is ACTAVA's to deploy. ACTAVA's team checks
+  whether it is deployed in an environment; for
+  everyone else, the tools' own answers say what an environment lacks: a tool that
+  says its environment doesn't serve something yet is the answer, so follow what it
+  says. Either way, the real-run check above, on the agent itself, is the proof.
 
 ## 7. Roll back, only with the user's OK
 
@@ -282,8 +260,8 @@ as that text says: it may be work someone wants to keep. Then take a failing run
 
 - "Fixed", "live" and "deployed" wait until `get_agent` shows the version live
   **and** a real run on that version produced the right artifact. For a code
-  fix, also until `where_deployed.py` says `included` in the customer's
-  environment; `unknown` is not proven.
+  fix, also until it is included in that environment (ACTAVA's team checks this) and a real run there shows it; that the fix
+  merged proves nothing.
 - Before that, say what is true: "merged", "version v5 created", "set live,
   waiting for the first run", "live, 3 of 10 runs checked".
 - A message to the customer that it is fixed waits for the same proof, and names
@@ -304,8 +282,7 @@ there and record what they showed; the words-that-wait rule is unchanged.
 
 The Agent Dashboard (`/agents/directory`) has tabs for what the platform tools
 can't reach, visible while the page header's "New dashboard · Beta" switch is
-on, where the environment has them (dev first; staging and prod follow the
-release).
+on, where the environment has them.
 
 - **Releases** (`?tab=releases`), after go-live: every live switch (went live,
   rolled back, taken offline; from → to; who; why), and "Worse since / Better

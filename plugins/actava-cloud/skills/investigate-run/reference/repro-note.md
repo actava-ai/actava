@@ -8,7 +8,7 @@ text, and no keys or tokens. Session and agent ids are fine.
 ```
 <agent name> · <failure signature, e.g. "ENGINE_PRODUCED_NO_OUTPUT" or "COMPLETED, no file"> · since <time, UTC>
 
-Where:      <env: prod | stg | dev> · org <org id>
+Where:      <environment, as whoami names it> · org <org id>
 Agent:      <agent id> · ran <run's agent_version> · live is <live_version>
             (went live <time, from the Releases tab or the user> | saved on <date> (not verified))
 Runs:       failing <session id> · passing sibling <session id> (same agent, same window)
@@ -30,7 +30,7 @@ Ruled out:  <what was checked and is fine, e.g. "same version as last week's pas
 Version:    <the diff between the run's version and the live one, if they differ; else "same version">
 
 Verdict:    fix in the agent | needs the platform | the customer's system | unknown
-Fix:        <PR or commit, if one exists> · dev <included | not included (ancestry; see the release manifest) | unknown> · stg <…> · prd <…> (where_deployed.py)
+Fix:        <the fix, if ACTAVA named one> · <each environment: included | not included | unknown> (ACTAVA's team checks this; unchecked is unknown)
 Why:        <one or two lines, from the trace>
 Ask:        <the one thing the reader should do, and by when it matters>
 ```

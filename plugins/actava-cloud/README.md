@@ -18,7 +18,7 @@ Three skills that hand off to each other along the build lifecycle:
 
 | Skill | When it runs | What it does |
 |---|---|---|
-| **create-agent** | Starting a new agent | Requirements intake (roadmap, audit sheet, target schema, forms → build spec via the "POC Delta" method), design from proven patterns, author the export JSON, wire MCP servers and skills (upload, activate, promote), import, go live on staging, smoke-test the first 2–3 cases. |
+| **create-agent** | Starting a new agent | Requirements intake (roadmap, audit sheet, target schema, forms → build spec via the "POC Delta" method), design from proven patterns, author the export JSON, wire MCP servers and skills (upload, activate, promote), import, go live in your test org, smoke-test the first 2–3 cases. |
 | **run-agent** | Running an agent beyond 3 cases | Single runs with the platform MCP tools; batches with the bundled scripts: run / poll / export, attachments, export analysis, and the full gotcha list. |
 | **deploy-version** | Cutting any new version | Deploy-and-verify checklist: skill-first updates, import and go-live, and a run-and-verify script that checks real output deterministically and notifies on completion. |
 
@@ -34,7 +34,7 @@ Two skills for agents already live. They change nothing unless the user says yes
 | Skill | When it runs | What it does |
 |---|---|---|
 | **investigate-run** | One run failed, or "succeeded" wrongly | Reads the run and its trace, pairs every tool call with its result, checks the artifact, compares the run's version with the live one, finds siblings, and writes a repro note for engineering with a verdict: fix in the agent, or needs the platform. |
-| **release-version** | Making a new version live, or a code fix landing | The release guard: lint, card diff and benchmark diff against the live version, preview, go live with a reason, then prove it on real runs and compare success with the previous version. For a fix that shipped as code, `scripts/where_deployed.py` says whether the environment runs the commit (included, not included, or unknown). Rolls back only with the user's OK; never says "fixed" before it's proven. |
+| **release-version** | Making a new version live, or a code fix landing | The release guard: lint, card diff and benchmark diff against the live version, preview, go live with a reason, then prove it on real runs and compare success with the previous version. Rolls back only with the user's OK; never says "fixed" before it's proven. |
 
 `investigate-run` carries its repro-note template (`reference/repro-note.md`).
 
@@ -51,39 +51,41 @@ Just describe the work in plain language — the skills trigger themselves:
 
 ### Build
 
-- **The ACTAVA cloud MCP server, connected to staging**: `https://cloud.actava.ai/stg`
+- **The ACTAVA cloud MCP server, connected to your test org**: `https://cloud.actava.ai/prod`
   with your key as `Authorization: Bearer <ACTAVA_API_KEY>` (setup per client —
   Claude Code, Codex, Claude Desktop and Cowork — at
-  `https://cloud.actava.ai/install`).
+  `https://cloud.actava.ai/install`). The skills build in the environment the
+  connection and the project use (`whoami` and the project's `.env` say which); for a
+  customer that is production.
 - **To install:** Claude Code and Codex from the `actava` marketplace
   (`claude plugin marketplace add actava-ai/actava`, then `actava-cloud@actava`); Cowork
   from the `.plugin` file on the latest GitHub release,
   `https://github.com/actava-ai/actava/releases/latest/download/actava-cloud.plugin`
   (open it in Cowork and click Install; a newer file over it is the update). In
-  Cowork the batch scripts run in its sandbox, which needs network access to
-  `api.stg.actava.ai`.
-- **Your own staging POC org, where you are an org admin, and an `admin`-tier key
-  you own.** Registering MCP servers, activating and promoting skills, going live
-  and exporting sessions all need it. Never a customer's org, never prod. Without
-  org admin, each of those steps is a hand-off to an org admin, and the skills
-  name it where it happens.
-- `ACTAVA_API_KEY` in the environment for the batch scripts,
-  which target `api.stg.actava.ai` and write run output to `$ACTAVA_RUNS_DIR`
-  (default `~/.actava/runs`), never the working directory.
+  Cowork the batch scripts run in its sandbox, which needs network access to the
+  API (`api.actava.ai`).
+- **A test org (or project) of your own, where you are an org admin, and an
+  `admin`-tier key you own.** Registering MCP servers, activating and promoting skills,
+  going live and exporting sessions all need it. Never an org that serves real users:
+  the build skills write without asking at each step. Without org admin, each of those
+  steps is a hand-off to an org admin, and the skills name it where it happens.
+- `ACTAVA_API_KEY` and the environment for the batch scripts: the project's `.env`
+  (`login.mjs --env prod` writes both) or `ACTAVA_ENV=prod` in the shell. They assume no
+  environment, and stop and say so when none is set. They write run output to
+  `$ACTAVA_RUNS_DIR` (default `~/.actava/runs`), never the working directory.
 - **Synthetic data only.** Run output enters the coding agent's conversation and
   the scripts' output folder. Never paste or fetch real customer records.
 
-A few steps stay in the staging dashboard: deciding a skill review and OAuth
+A few steps stay in the dashboard: deciding a skill review and OAuth
 connector grants — and a new version of a skill already in the org store, until
 `upload_org_skill_version`'s route reaches the environment.
 
 ### Release and investigate
 
 - **A connection to the org the live agent runs in**, at
-  `https://cloud.actava.ai/prod` (or `/stg`), with a key for that org: a key reads
-  its own org only. `export_session` needs an admin key, diffing and benchmarking
-  a write key, and making a version live an org admin.
-- For a code fix, `python3` and your own `gh` sign-in, for `where_deployed.py`.
+  `https://cloud.actava.ai/prod`, with a key for that org: a key reads its own org
+  only. `export_session` needs an admin key, diffing and benchmarking a write key,
+  and making a version live an org admin.
 - **Real data, handled as such.** These skills read live runs. They read metadata
   first, open run content only where the agreements allow it, and keep patient
   data out of every note and ticket. Any run they start uses synthetic input.
@@ -98,6 +100,19 @@ connector grants — and a new version of a skill already in the org store, unti
   "live" only once the live version and a real run prove it.
 
 ## Version
+
+0.9.0 — the skills build where your connection and project point, in a test org. They no
+longer make staging the build target: create-agent, run-agent, deploy-version,
+investigate-run and release-version work in the environment `whoami` and the project's `.env`
+name (production, `https://cloud.actava.ai/prod`, for customers), in a test org of your own,
+never an org that serves real users, and every rule about not changing a live agent without
+your yes stays. The bundled scripts (`actava_run.py`, `actava_run_attach.py`,
+`check_promoted.py`, `platform_files.py`, and `run_and_verify.sh` through `actava_run.py`)
+assume no environment: with neither `ACTAVA_ENV` nor `ACTAVA_BASE_URL` set, in the shell or the
+project's `.env`, they stop before sending anything and say how to set one
+(`export ACTAVA_ENV=prod`, or `login.mjs --env prod`). release-version keeps its release guard
+and no longer checks deployments with a script of ACTAVA's own; when a tool says its
+environment doesn't serve something yet, follow what it says.
 
 0.8.0 — the first release of `actava-cloud`, the same name as the product, the MCP server
 and the CLI, published on its own marketplace, `actava` (`actava-ai/actava`). Five skills,

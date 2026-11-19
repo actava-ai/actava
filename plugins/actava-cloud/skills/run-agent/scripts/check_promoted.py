@@ -24,13 +24,22 @@ Exit 0 = runnable. 1 = not runnable (no version, or remote execution off).
 import os, re, sys, json, urllib.parse, urllib.request, urllib.error
 
 # ---- which org: the project folder decides -------------------------------------------
-# Same rules as the actava-cloud CLI (src/dotenv.ts in platform-mcp); keep them in step.
+# Same rules as the actava-cloud CLI (src/dotenv.ts in platform-mcp), keep them in step, but for
+# one: these scripts have no default environment (NO_ENV below).
 # The nearest .env holding ACTAVA_API_KEY, from the folder this runs in up to the project root
 # (the folder with .git), never the home folder's own: its key, environment, base and org are used
 # together, and a shell variable that says otherwise stops the script. No such .env: the
 # environment. No other file, and never a keychain.
 SETTINGS = ("ACTAVA_API_KEY", "ACTAVA_ENV", "ACTAVA_BASE_URL", "ACTAVA_KEY_ORG_ID", "ACTAVA_ORG_NAME", "ACTAVA_ORG_ID")
 BASES = {"local": "http://localhost:8080", "dev": "https://api.dev.actava.ai", "stg": "https://api.stg.actava.ai", "prod": "https://api.actava.ai"}
+# No default environment. Customers build in a test org on production; ACTAVA's own team also has
+# stg and dev. Which one is the project's to say, never the script's to guess.
+NO_ENV = (
+    "No ACTAVA environment is set: ACTAVA_ENV is unset and the project's .env doesn't name one,"
+    " so nothing was sent. Say which environment the project uses: export ACTAVA_ENV=prod (or stg,"
+    " dev), or sign in with login.mjs --env <prod|stg|dev> in the project folder, which saves it to"
+    " the project's .env. whoami names the environment the MCP connection uses.\n"
+)
 
 
 def read_env_file(path):
@@ -72,14 +81,18 @@ def project_env(cwd=None):
 
 
 def base_from_env():
-    """ACTAVA_BASE_URL (ACTAVA_BASE is the older name), else ACTAVA_ENV's base (default stg)."""
+    """ACTAVA_BASE_URL (ACTAVA_BASE is the older name), else ACTAVA_ENV's base. There is no default
+    environment: with neither set, it stops (exit 2) before anything is sent."""
     base = (os.getenv("ACTAVA_BASE_URL") or os.getenv("ACTAVA_BASE") or "").strip()
     if base:
         if not re.match(r"^https?://", base):
             sys.stderr.write("ACTAVA_BASE_URL must be an http(s) URL\n")
             sys.exit(2)
         return base.rstrip("/")
-    env = (os.getenv("ACTAVA_ENV") or "stg").strip()
+    env = (os.getenv("ACTAVA_ENV") or "").strip()
+    if not env:
+        sys.stderr.write(NO_ENV)
+        sys.exit(2)
     if env not in BASES:
         sys.stderr.write(f"ACTAVA_ENV must be local, dev, stg or prod (got {env!r})\n")
         sys.exit(2)
@@ -94,8 +107,11 @@ def use_project_settings():
     where = "key from the environment"
     if path:
         values = {n: found[n].strip() for n in SETTINGS if found.get(n, "").strip()}
-        values.setdefault("ACTAVA_ENV", "stg")
-        if "ACTAVA_BASE_URL" not in values and values["ACTAVA_ENV"] in BASES:
+        # The project's .env names no environment (login.mjs always writes one): the shell's
+        # ACTAVA_ENV may say it. Never a default: base_from_env stops when nothing does.
+        if "ACTAVA_ENV" not in values and (os.environ.get("ACTAVA_ENV") or "").strip():
+            values["ACTAVA_ENV"] = os.environ["ACTAVA_ENV"].strip()
+        if "ACTAVA_BASE_URL" not in values and values.get("ACTAVA_ENV") in BASES:
             values["ACTAVA_BASE_URL"] = BASES[values["ACTAVA_ENV"]]
         shown = os.path.relpath(path)
         for n in SETTINGS:
@@ -119,7 +135,7 @@ def use_project_settings():
         where = f"key from {shown}"
     if os.environ.get("ACTAVA_API_KEY") and os.environ.get("ACTAVA_SETTINGS_SHOWN") != "1":
         org = (os.environ.get("ACTAVA_ORG_NAME") or os.environ.get("ACTAVA_KEY_ORG_ID") or "").strip() or "org not recorded (run login.mjs again)"
-        sys.stderr.write(f"ACTAVA: {org} ({(os.environ.get('ACTAVA_ENV') or 'stg').strip()}, {base_from_env()}), {where}\n")
+        sys.stderr.write(f"ACTAVA: {org} ({(os.environ.get('ACTAVA_ENV') or '').strip() or 'ACTAVA_BASE_URL'}, {base_from_env()}), {where}\n")
 
 
 use_project_settings()

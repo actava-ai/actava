@@ -1,6 +1,6 @@
 ---
 name: deploy-version
-description: Deploy-and-verify checklist for a new ACTAVA agent version, from Claude Code or Codex over the platform MCP server. Use this whenever a new version of an ACTAVA (ACTAVA) agent is created, built, imported, promoted, deployed, shipped, cut, versioned, or rolled out — including phrasings like "cut a new version", "new agent build", "ship the agent", or "publish/roll out the agent". It ensures any skill the agent depends on is uploaded, activated and promoted first, the agent is imported and made live through the platform MCP tools, and then a run-and-verify script runs it end to end, checks the real output deterministically, and sends a desktop notification when done. Covers staging (api.stg.actava.ai) by default, and any other environment, a local stack included, through ACTAVA_BASE_URL.
+description: Deploy-and-verify checklist for a new ACTAVA agent version, from Claude Code or Codex over the platform MCP server. Use this whenever a new version of an ACTAVA (ACTAVA) agent is created, built, imported, promoted, deployed, shipped, cut, versioned, or rolled out — including phrasings like "cut a new version", "new agent build", "ship the agent", or "publish/roll out the agent". It ensures any skill the agent depends on is uploaded, activated and promoted first, the agent is imported and made live through the platform MCP tools, and then a run-and-verify script runs it end to end, checks the real output deterministically, and sends a desktop notification when done. Runs in the environment the connection and the project use (whoami and the project's .env say which; a customer's is production), in a test org; an agent that serves real users is released with release-version instead.
 ---
 
 # Deploy + verify a new ACTAVA agent version
@@ -12,13 +12,20 @@ the exact mechanics; this skill is the checklist that must always be followed.
 
 **Use the platform MCP tools.** If they aren't connected, stop and tell the user how to
 connect (Claude Code, Codex, or a connector in Claude Desktop for Cowork; the steps for each are at `https://cloud.actava.ai/install`): the server is
-`https://cloud.actava.ai/stg`, with their own key as
+`https://cloud.actava.ai/prod`, with their own key for their test org as
 `Authorization: Bearer <ACTAVA_API_KEY>`.
+
+**Where this runs.** In the environment the connection and the project use (`whoami`'s
+`environment`; the project's `.env` names the project's), never one you pick: for a
+customer that is production, and ACTAVA's own team usually works on its staging
+environment. In a **test org**: this checklist imports, activates and goes live without
+asking at each step, so it never runs in an org that serves real users. A new version of
+an agent that does goes through `release-version`, which asks before each write.
 
 **Run output enters this conversation, and the verify script writes it to disk.** Use
 synthetic inputs; never paste or fetch real customer records.
 
-**Is this pack current?** This skill is part of **actava-cloud 0.8.0**. Once per session,
+**Is this pack current?** This skill is part of **actava-cloud 0.9.0**. Once per session,
 when the platform MCP tools are connected, call `whoami` and read `plugins.latest`: if
 it names a newer actava-cloud, tell the user once, with the update in `plugins.update`,
 then carry on. The tools themselves are already current.
@@ -142,10 +149,10 @@ ACTAVA_API_KEY=... bash <run-agent skill folder>/scripts/run_and_verify.sh <AGEN
 
 It:
 
-- Runs the agent **by ID** end to end against `ACTAVA_BASE_URL` (default `api.stg.actava.ai`;
-  any environment's base works, a local stack's included: see `run-agent` → "Any
-  environment") through the bundled `actava_run.py` (name lookup is unreliable — large
-  orgs paginate the agent list).
+- Runs the agent **by ID** end to end against `ACTAVA_BASE_URL`, else `ACTAVA_ENV`'s base
+  (no default: with neither set, in the shell or the project's `.env`, it stops and says how
+  to set one; a local stack's base works too: see `run-agent` → "Any environment") through
+  the bundled `actava_run.py` (name lookup is unreliable — large orgs paginate the agent list).
 - **Sends files** with `ACTAVA_FILES` (paths separated by `:`): every run gets them, and
   a run whose files did not all arrive (name and byte count in the export) is a FAIL.
 - **Reports an approval pause as `PAUSED`** (exit 3) — never PASS and never FAIL — with
@@ -188,11 +195,14 @@ For one or two quick runs from the conversation instead, use `run_agent` →
   Python **skill** the agent runs at runtime — the model produces data, code produces the
   artifact. Never have the model hand-write or incrementally `Edit` a large final file.
 - `export_session` needs an `admin` key, and the operate skills treat production as not
-  serving it (there: `get_session`'s `events_summary` and `list_session_files`). Do
-  reliability and cost verification, and this script, on staging, on synthetic data.
-- Promoting a verified agent from staging to prod is a manual step until that flow is
-  verified over MCP: re-register its MCP servers, upload, activate and promote its
-  skills on prod, then import and go live there.
+  serving it. Where the tool says its environment doesn't serve it, the script's exports
+  fail the same way: verify from `get_session`'s `events_summary` and `list_session_files`
+  instead, and say the script couldn't check it.
+  Do reliability and cost verification, and this script, in your test org, on synthetic data.
+- Moving a verified agent from the test org to the org that serves real users is a manual
+  step until that flow is verified over MCP: in that org, re-register its MCP servers and
+  upload its skills, then import it and make it live with `release-version`, which asks
+  before each write and proves the version on real runs.
 - Correct earlier claims explicitly when a run's export contradicts them; measure cost
   (credits) and reliability from the runs, don't assert them.
 
