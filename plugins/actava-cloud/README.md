@@ -1,0 +1,111 @@
+# ACTAVA cloud — build, run and release agents
+
+The builder's skill pack for ACTAVA, for everyone building systems on the ACTAVA
+agent cloud: take an agent from raw requirements to a running, verified agent,
+drive it at scale, cut and release new versions, and find out why a run went wrong.
+It runs from **Claude Code, Codex or Cowork**, driving the platform through the
+**ACTAVA cloud MCP server** (`actava-cloud`) — no browser for the main path. The
+pack, the MCP server and the CLI share the name.
+
+Invoke a skill by name as `actava-cloud:<skill>` (for example
+`actava-cloud:create-agent`), or just describe the work and it triggers itself.
+
+## What's inside
+
+### Build
+
+Three skills that hand off to each other along the build lifecycle:
+
+| Skill | When it runs | What it does |
+|---|---|---|
+| **create-agent** | Starting a new agent | Requirements intake (roadmap, audit sheet, target schema, forms → build spec via the "POC Delta" method), design from proven patterns, author the export JSON, wire MCP servers and skills (upload, activate, promote), import, go live on staging, smoke-test the first 2–3 cases. |
+| **run-agent** | Running an agent beyond 3 cases | Single runs with the platform MCP tools; batches with the bundled scripts: run / poll / export, attachments, export analysis, and the full gotcha list. |
+| **deploy-version** | Cutting any new version | Deploy-and-verify checklist: skill-first updates, import and go-live, and a run-and-verify script that checks real output deterministically and notifies on completion. |
+
+`create-agent` carries deep-dive references: the requirements-intake method, a
+worked form→schema mapping (synthetic) and all 12 design patterns with provenance.
+The agent-card format itself is served by the MCP server (`get_agent_card_format`),
+so it is current without a plugin update.
+
+### Release and investigate
+
+Two skills for agents already live. They change nothing unless the user says yes:
+
+| Skill | When it runs | What it does |
+|---|---|---|
+| **investigate-run** | One run failed, or "succeeded" wrongly | Reads the run and its trace, pairs every tool call with its result, checks the artifact, compares the run's version with the live one, finds siblings, and writes a repro note for engineering with a verdict: fix in the agent, or needs the platform. |
+| **release-version** | Making a new version live, or a code fix landing | The release guard: lint, card diff and benchmark diff against the live version, preview, go live with a reason, then prove it on real runs and compare success with the previous version. For a fix that shipped as code, `scripts/where_deployed.py` says whether the environment runs the commit (included, not included, or unknown). Rolls back only with the user's OK; never says "fixed" before it's proven. |
+
+`investigate-run` carries its repro-note template (`reference/repro-note.md`).
+
+## Using it
+
+Just describe the work in plain language — the skills trigger themselves:
+
+- "Build a new ACTAVA agent from these requirements"
+- "Run this agent over the API and export the results"
+- "Cut a new version of the agent and verify it"
+- "Why did this run fail?" · "Ship v5 to prod" · "Did the fix land?"
+
+## Requirements
+
+### Build
+
+- **The ACTAVA cloud MCP server, connected to staging**: `https://cloud.actava.ai/stg`
+  with your key as `Authorization: Bearer <ACTAVA_API_KEY>` (setup per client —
+  Claude Code, Codex, Claude Desktop and Cowork — at
+  `https://cloud.actava.ai/install`).
+- **To install:** Claude Code and Codex from the `actava` marketplace
+  (`claude plugin marketplace add actava-ai/actava`, then `actava-cloud@actava`); Cowork
+  from the `.plugin` file on the latest GitHub release,
+  `https://github.com/actava-ai/actava/releases/latest/download/actava-cloud.plugin`
+  (open it in Cowork and click Install; a newer file over it is the update). In
+  Cowork the batch scripts run in its sandbox, which needs network access to
+  `api.stg.actava.ai`.
+- **Your own staging POC org, where you are an org admin, and an `admin`-tier key
+  you own.** Registering MCP servers, activating and promoting skills, going live
+  and exporting sessions all need it. Never a customer's org, never prod. Without
+  org admin, each of those steps is a hand-off to an org admin, and the skills
+  name it where it happens.
+- `ACTAVA_API_KEY` in the environment for the batch scripts,
+  which target `api.stg.actava.ai` and write run output to `$ACTAVA_RUNS_DIR`
+  (default `~/.actava/runs`), never the working directory.
+- **Synthetic data only.** Run output enters the coding agent's conversation and
+  the scripts' output folder. Never paste or fetch real customer records.
+
+A few steps stay in the staging dashboard: deciding a skill review and OAuth
+connector grants — and a new version of a skill already in the org store, until
+`upload_org_skill_version`'s route reaches the environment.
+
+### Release and investigate
+
+- **A connection to the org the live agent runs in**, at
+  `https://cloud.actava.ai/prod` (or `/stg`), with a key for that org: a key reads
+  its own org only. `export_session` needs an admin key, diffing and benchmarking
+  a write key, and making a version live an org admin.
+- For a code fix, `python3` and your own `gh` sign-in, for `where_deployed.py`.
+- **Real data, handled as such.** These skills read live runs. They read metadata
+  first, open run content only where the agreements allow it, and keep patient
+  data out of every note and ticket. Any run they start uses synthetic input.
+
+## Conventions baked in
+
+- **Cost is always stated in credits** — never dollars.
+- **Model researches, code emits** — exact-schema artifacts are built by a
+  deterministic skill, never hand-written by the model.
+- **Verify the artifact, not "COMPLETED"** — every check is on the real output.
+- **Read-only until the user says yes** (release and investigate) — and "fixed" or
+  "live" only once the live version and a real run prove it.
+
+## Version
+
+0.8.0 — the first release of `actava-cloud`, the same name as the product, the MCP server
+and the CLI, published on its own marketplace, `actava` (`actava-ai/actava`). Five skills,
+named to the Agent Skills convention (a verb and its object; the client shows them as
+`actava-cloud:<skill>`): `create-agent`, `run-agent`, `deploy-version`, `release-version`
+and `investigate-run`. Install with `claude plugin marketplace add actava-ai/actava` and
+`claude plugin install actava-cloud@actava` (Codex: `codex plugin marketplace add
+actava-ai/actava` and `codex plugin add actava-cloud@actava`; Cowork: the
+`actava-cloud.plugin` file from the latest release). These skills shipped earlier, under
+other names, in a pack ACTAVA used internally; `whoami` tells an install of that pack what
+moved where, once.

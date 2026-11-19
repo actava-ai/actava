@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "source_repository": "common",
+  "source_path": "src/actava_common/skill_test_input_packaging.py",
+  "source_commit": "290215995e58dc5ebd61ce68f157bfd48d0042e0",
+  "source_sha256": "5e11f153a1a8ea7d7a75fed76267b2984183b91983a9854c29b89ad7577c9429",
+  "exported_file": "skill_test_input.py"
+}
