@@ -101,6 +101,17 @@ connector grants — and a new version of a skill already in the org store, unti
 
 ## Version
 
+0.10.0 — one sign-in for every folder. The bundled scripts (`actava_run.py`, `actava_run_attach.py`,
+`check_promoted.py`, `platform_files.py`) use the key `login.mjs` saves in `~/.actava/credentials.env`
+when the project has no `.env` of its own and the shell has no key, so a person signs in once and
+every project works. A project's `.env` still wins, and `login.mjs --project` copies the saved key
+into one for code that needs it as a file.
+
+0.9.1 — create-agent's knowledge-base note (and run-agent's troubleshooting row) is corrected: a card that names the dashboard's
+toggle names `AgentKnowledge` / `OrganizationKnowledge` is renamed by the current platform to
+`Knowledge` plus `kb_scopes`, with a `renamed` warning; only an older platform keeps them, and
+then every run fails `AGENT_REBUILD_FAILED`. Use `Knowledge` with `kb_scopes` either way.
+
 0.9.0 — the skills build where your connection and project point, in a test org. They no
 longer make staging the build target: create-agent, run-agent, deploy-version,
 investigate-run and release-version work in the environment `whoami` and the project's `.env`

@@ -27,7 +27,7 @@ session: never paste or send it into the note, a ticket or a chat. Describe a
 value by its shape ("a 10-character member id", "an empty array"), never by the
 value. A reproduction you run uses synthetic input.
 
-**Is this pack current?** This skill is part of **actava-cloud 0.9.0**. Once per session,
+**Is this pack current?** This skill is part of **actava-cloud 0.10.0**. Once per session,
 when the platform MCP tools are connected, call `whoami` and read `plugins.latest`: if
 it names a newer actava-cloud, tell the user once, with the update in `plugins.update`,
 then carry on. The tools themselves are already current.

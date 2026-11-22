@@ -25,7 +25,7 @@ release goes through `release-version`, which asks before each write.
 synthetic inputs for every run and every batch; never paste or fetch real
 customer records.
 
-**Is this pack current?** This skill is part of **actava-cloud 0.9.0**. Once per session,
+**Is this pack current?** This skill is part of **actava-cloud 0.10.0**. Once per session,
 when the platform MCP tools are connected, call `whoami` and read `plugins.latest`: if
 it names a newer actava-cloud, tell the user once, with the update in `plugins.update`,
 then carry on. The tools themselves are already current.
@@ -468,7 +468,7 @@ before debugging keys.
 | `PAUSED` on a `StepHandoff`, resume answers `NO_PENDING_INTERRUPT` | a plan section boundary the platform continues by itself — wait |
 | `FAILED` `RESUME_NOT_APPLIED` after a resume | the answer was recorded but the run asked the same question again, so the platform stopped it — never resume it; check what it already did (`export_session`), then start the run again |
 | `FAILED` `EXECUTOR_LOST` (a run, or a workspace run's `error_code`) | the platform lost the process running it and failed it after 30 minutes without a lease renewal — check what finished steps already did, then start it again |
-| every run `FAILED` `AGENT_REBUILD_FAILED` "unknown tool names (builtin)" | the card names a tool the runtime can't build (often `AgentKnowledge`): fix the card, re-import |
+| every run `FAILED` `AGENT_REBUILD_FAILED` "unknown tool names (builtin)" | the card names a tool the runtime can't build (on an older platform often `AgentKnowledge`, which the current one renames to `Knowledge`): fix the card, re-import |
 | status `INTERRUPTED` | the turn was stopped (terminal) — read `error_code`; not an approval wait |
 | a script exits 3, `PAUSED` with a pending call | the run waits on a person, not a failure — decide it, then re-attach with `ACTAVA_SESSION_ID` (never re-run) |
 | every run pauses on the first `Write` | the card gates a general tool, and a gate is unconditional — see create-agent pattern 9 |
