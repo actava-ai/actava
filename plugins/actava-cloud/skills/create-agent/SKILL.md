@@ -60,7 +60,7 @@ never install a package called `actava-cloud` (any package of that name is not o
   user what to remove, by id, and that it needs the `actava-cloud` CLI, not published yet (or an org admin in
   the dashboard); never call the REST route yourself to do it.
 
-**Is this pack current?** This skill is part of **actava-cloud 0.9.0**. Once per session,
+**Is this pack current?** This skill is part of **actava-cloud 0.10.0**. Once per session,
 when the platform MCP tools are connected, call `whoami` and read `plugins.latest`: if
 it names a newer actava-cloud, tell the user once, with the update in `plugins.update`,
 then carry on. The tools themselves are already current.
@@ -292,9 +292,10 @@ Design rules the format doesn't cover:
   better place (one small document most answers need): decide it in the design and
   say which. In the knowledge base, `kb_scopes` says whose (`agent`,
   `organization`), and `tools` needs `Knowledge` to search them. Not
-  `AgentKnowledge` / `OrganizationKnowledge`: those are the dashboard's toggle
-  names, an import keeps them, and every run then fails `AGENT_REBUILD_FAILED`.
-  The documents go up in 3d.
+  `AgentKnowledge` / `OrganizationKnowledge`, the dashboard's toggle names: the
+  current platform renames them to `Knowledge` plus `kb_scopes` with a `renamed`
+  warning, but an older one keeps them and every run then fails
+  `AGENT_REBUILD_FAILED`. The documents go up in 3d.
 - **A rule that must hold every time** ("never give a coverage decision", "never quote
   a price") is a request in the prompt and a guarantee only in something deterministic.
   Read `get_agent_card_format` for each before you pick: `safety_rules` (a message
@@ -711,7 +712,7 @@ org admin's key is the path.
 | `set_agent_live` 403 "submit for approval" | the key's owner isn't an org admin — hand off |
 | `404 has no promoted version` from a run | no version yet — `create_agent_version` |
 | `get_knowledge_file` ends `failed` (`provider_auth_failed`, `parser_error`, …) | ingest was refused; often the environment, sometimes the document (its warning says which). Stop and report the code (3d); keep the document in the knowledge base, never move it into the prompt |
-| every run `FAILED` `AGENT_REBUILD_FAILED` "unknown tool names (builtin)" | the card names a tool the runtime can't build, though the import kept it — usually `AgentKnowledge` / `OrganizationKnowledge`: use `Knowledge` with `kb_scopes` |
+| every run `FAILED` `AGENT_REBUILD_FAILED` "unknown tool names (builtin)" | the card names a tool the runtime can't build, though the import kept it — on an older platform usually `AgentKnowledge` / `OrganizationKnowledge` (the current one renames them): use `Knowledge` with `kb_scopes` |
 | import drops a tool: "connector (…) is not configured for this organization" | the org's connector for it — `set_connector_token` (Slack), `set_connector_credentials` (Resend, Twilio), `update_connector` (GitHub, Google, Microsoft), each with an org admin's key (where the platform has it the first two answer 403 `HUMAN_UI_REQUIRED`: an org admin sets them on the Connectors page the `link` names); else an org admin (Fallback) |
 | `resume_session` → `NO_PENDING_INTERRUPT` on a `StepHandoff` pause | a section boundary the platform continues by itself — wait, don't resume |
 | every run pauses on the first `Write` (a skill's input file, a scratch file), not on the case that needs a person | the gate is on a general tool, and a gate is unconditional — gate a single-purpose tool, or let the skill's code decide and make the one gated call only for the flagged case (pattern 9) |

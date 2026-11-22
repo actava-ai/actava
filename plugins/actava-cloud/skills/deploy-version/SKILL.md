@@ -25,7 +25,7 @@ an agent that does goes through `release-version`, which asks before each write.
 **Run output enters this conversation, and the verify script writes it to disk.** Use
 synthetic inputs; never paste or fetch real customer records.
 
-**Is this pack current?** This skill is part of **actava-cloud 0.9.0**. Once per session,
+**Is this pack current?** This skill is part of **actava-cloud 0.10.0**. Once per session,
 when the platform MCP tools are connected, call `whoami` and read `plugins.latest`: if
 it names a newer actava-cloud, tell the user once, with the update in `plugins.update`,
 then carry on. The tools themselves are already current.

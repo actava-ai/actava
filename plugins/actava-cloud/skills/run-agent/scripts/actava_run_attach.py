@@ -98,7 +98,7 @@ def q(value):
 # The nearest .env holding ACTAVA_API_KEY, from the folder this runs in up to the project root
 # (the folder with .git), never the home folder's own: its key, environment, base and org are used
 # together, and a shell variable that says otherwise stops the script. No such .env: the
-# environment. No other file, and never a keychain.
+# shell's key, else the key login.mjs saved for every folder (~/.actava/credentials.env). Never a keychain.
 SETTINGS = ("ACTAVA_API_KEY", "ACTAVA_ENV", "ACTAVA_BASE_URL", "ACTAVA_KEY_ORG_ID", "ACTAVA_ORG_NAME", "ACTAVA_ORG_ID")
 BASES = {"local": "http://localhost:8080", "dev": "https://api.dev.actava.ai", "stg": "https://api.stg.actava.ai", "prod": "https://api.actava.ai"}
 # No default environment. Customers build in a test org on production; ACTAVA's own team also has
@@ -106,8 +106,8 @@ BASES = {"local": "http://localhost:8080", "dev": "https://api.dev.actava.ai", "
 NO_ENV = (
     "No ACTAVA environment is set: ACTAVA_ENV is unset and the project's .env doesn't name one,"
     " so nothing was sent. Say which environment the project uses: export ACTAVA_ENV=prod (or stg,"
-    " dev), or sign in with login.mjs --env <prod|stg|dev> in the project folder, which saves it to"
-    " the project's .env. whoami names the environment the MCP connection uses.\n"
+    " dev), or sign in once with login.mjs (curl -fsSL https://cloud.actava.ai/login.mjs | node --input-type=module -), which saves it for"
+    " every folder. whoami names the environment the MCP connection uses.\n"
 )
 
 
@@ -173,6 +173,14 @@ def use_project_settings():
     stderr which org, environment and base, and where the key came from. Exits 2, sending
     nothing, when the shell contradicts the project's .env."""
     path, found = project_env()
+    saved = False
+    if not path and not (os.environ.get("ACTAVA_API_KEY") or "").strip():
+        # No project .env and no key in the shell: the key login.mjs saved for every folder
+        # ($ACTAVA_HOME/credentials.env, else ~/.actava/credentials.env), so one sign-in covers every project.
+        sp = os.path.join(os.environ.get("ACTAVA_HOME") or os.path.join(os.path.expanduser("~"), ".actava"), "credentials.env")
+        sv = read_env_file(sp) if os.path.isfile(sp) else {}
+        if sv.get("ACTAVA_API_KEY", "").strip():
+            path, found, saved = sp, sv, True
     where = "key from the environment"
     if path:
         values = {n: found[n].strip() for n in SETTINGS if found.get(n, "").strip()}
@@ -201,7 +209,7 @@ def use_project_settings():
             sys.exit(2)
         os.environ.pop("ACTAVA_BASE", None)
         os.environ.update(values)
-        where = f"key from {shown}"
+        where = "your saved key" if saved else f"key from {shown}"
     if os.environ.get("ACTAVA_API_KEY") and os.environ.get("ACTAVA_SETTINGS_SHOWN") != "1":
         org = (os.environ.get("ACTAVA_ORG_NAME") or os.environ.get("ACTAVA_KEY_ORG_ID") or "").strip() or "org not recorded (run login.mjs again)"
         sys.stderr.write(f"ACTAVA: {org} ({(os.environ.get('ACTAVA_ENV') or '').strip() or 'ACTAVA_BASE_URL'}, {base_from_env()}), {where}\n")

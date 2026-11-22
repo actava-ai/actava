@@ -26,7 +26,7 @@ content only as far as a check needs and the customer's agreements allow.
 Patient data stays in the session: never paste or send it into a release note,
 a ticket or a chat. Any run this skill starts uses synthetic input.
 
-**Is this pack current?** This skill is part of **actava-cloud 0.9.0**. Once per session,
+**Is this pack current?** This skill is part of **actava-cloud 0.10.0**. Once per session,
 when the platform MCP tools are connected, call `whoami` and read `plugins.latest`: if
 it names a newer actava-cloud, tell the user once, with the update in `plugins.update`,
 then carry on. The tools themselves are already current.
