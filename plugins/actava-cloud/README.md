@@ -101,6 +101,14 @@ connector grants — and a new version of a skill already in the org store, unti
 
 ## Version
 
+0.10.2 — a project gets its `.env` without re-running setup. When code in a folder will call ACTAVA
+itself and the folder has no ACTAVA `.env`, every skill runs `login.mjs` there, which now copies the saved
+key into `./.env` by default (no browser; `--no-project` skips it; a key of the folder's own is kept).
+
+0.10.1 — Agent Workspace is now **Agent Workflows**. The create-agent skill uses the new name.
+The tool names (`create_workspace`, `run_workspace`, …) and their
+`workspace_id` / `workspace_run_id` fields keep their names.
+
 0.10.0 — one sign-in for every folder. The bundled scripts (`actava_run.py`, `actava_run_attach.py`,
 `check_promoted.py`, `platform_files.py`) use the key `login.mjs` saves in `~/.actava/credentials.env`
 when the project has no `.env` of its own and the shell has no key, so a person signs in once and

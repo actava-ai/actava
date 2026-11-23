@@ -25,7 +25,7 @@ release goes through `release-version`, which asks before each write.
 synthetic inputs for every run and every batch; never paste or fetch real
 customer records.
 
-**Is this pack current?** This skill is part of **actava-cloud 0.10.0**. Once per session,
+**Is this pack current?** This skill is part of **actava-cloud 0.10.2**. Once per session,
 when the platform MCP tools are connected, call `whoami` and read `plugins.latest`: if
 it names a newer actava-cloud, tell the user once, with the update in `plugins.update`,
 then carry on. The tools themselves are already current.
@@ -45,6 +45,17 @@ whichever org the app last signed in to. Don't carry on silently. Before the fir
 user the org and environment `whoami` names, and change nothing until they confirm that org, or run
 `login.mjs` in the folder (step 4 of `/setup.md`) to give it its own key in the org they sign in to.
 If the user says the work spans orgs, carry on.
+
+**A project `.env`.** When code in this project will call ACTAVA itself (an app, a script, a test
+harness, CI, a deployment's environment variables) and the folder has no ACTAVA `.env` yet, make one
+without waiting to be asked: run `curl -fsSL https://cloud.actava.ai/login.mjs | node --input-type=module - --env <env>`
+in the project folder, with `<env>` the environment `whoami` names. If it says it is signing in to
+replace the saved key, or opens a browser, stop it and ask the user first: that is a new sign-in, not a
+copy. Signed in already, it copies the saved key to `./.env` (with `ACTAVA_ENV`,
+`ACTAVA_BASE_URL` and the org) with no browser, adds `.env` to `.gitignore`, keeps the copy current when
+the key is renewed, and never prints the key. It leaves a `.env` that holds a key of its own alone.
+Never open `.env` afterwards; tell the user it's there, and that an app they deploy should get a
+dedicated key from the API Keys page instead of this one (theirs, admin, and it expires).
 
 ## Tools
 
@@ -467,7 +478,7 @@ before debugging keys.
 | status `PAUSED` / `AWAITING_APPROVAL` | a person must decide — what `wait_for_session` says, on the same session (`resume_session`, or `respond_decision` for an approval group's step) |
 | `PAUSED` on a `StepHandoff`, resume answers `NO_PENDING_INTERRUPT` | a plan section boundary the platform continues by itself — wait |
 | `FAILED` `RESUME_NOT_APPLIED` after a resume | the answer was recorded but the run asked the same question again, so the platform stopped it — never resume it; check what it already did (`export_session`), then start the run again |
-| `FAILED` `EXECUTOR_LOST` (a run, or a workspace run's `error_code`) | the platform lost the process running it and failed it after 30 minutes without a lease renewal — check what finished steps already did, then start it again |
+| `FAILED` `EXECUTOR_LOST` (a run, or a workflow run's `error_code`) | the platform lost the process running it and failed it after 30 minutes without a lease renewal — check what finished steps already did, then start it again |
 | every run `FAILED` `AGENT_REBUILD_FAILED` "unknown tool names (builtin)" | the card names a tool the runtime can't build (on an older platform often `AgentKnowledge`, which the current one renames to `Knowledge`): fix the card, re-import |
 | status `INTERRUPTED` | the turn was stopped (terminal) — read `error_code`; not an approval wait |
 | a script exits 3, `PAUSED` with a pending call | the run waits on a person, not a failure — decide it, then re-attach with `ACTAVA_SESSION_ID` (never re-run) |

@@ -27,7 +27,7 @@ session: never paste or send it into the note, a ticket or a chat. Describe a
 value by its shape ("a 10-character member id", "an empty array"), never by the
 value. A reproduction you run uses synthetic input.
 
-**Is this pack current?** This skill is part of **actava-cloud 0.10.0**. Once per session,
+**Is this pack current?** This skill is part of **actava-cloud 0.10.2**. Once per session,
 when the platform MCP tools are connected, call `whoami` and read `plugins.latest`: if
 it names a newer actava-cloud, tell the user once, with the update in `plugins.update`,
 then carry on. The tools themselves are already current.
@@ -47,6 +47,17 @@ whichever org the app last signed in to. Don't carry on silently. Before the fir
 user the org and environment `whoami` names, and change nothing until they confirm that org, or run
 `login.mjs` in the folder (step 4 of `/setup.md`) to give it its own key in the org they sign in to.
 If the user says the work spans orgs, carry on.
+
+**A project `.env`.** When code in this project will call ACTAVA itself (an app, a script, a test
+harness, CI, a deployment's environment variables) and the folder has no ACTAVA `.env` yet, make one
+without waiting to be asked: run `curl -fsSL https://cloud.actava.ai/login.mjs | node --input-type=module - --env <env>`
+in the project folder, with `<env>` the environment `whoami` names. If it says it is signing in to
+replace the saved key, or opens a browser, stop it and ask the user first: that is a new sign-in, not a
+copy. Signed in already, it copies the saved key to `./.env` (with `ACTAVA_ENV`,
+`ACTAVA_BASE_URL` and the org) with no browser, adds `.env` to `.gitignore`, keeps the copy current when
+the key is renewed, and never prints the key. It leaves a `.env` that holds a key of its own alone.
+Never open `.env` afterwards; tell the user it's there, and that an app they deploy should get a
+dedicated key from the API Keys page instead of this one (theirs, admin, and it expires).
 
 ## Tools
 
