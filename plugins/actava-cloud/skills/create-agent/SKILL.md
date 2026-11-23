@@ -38,7 +38,7 @@ org that serves real users: this skill imports, activates skills and goes live
 without asking at each step, which is right only where no real user is served. To
 change an agent that serves real users, use `release-version`. Several steps
 need an org-admin owner whatever the key tier: registering MCP servers,
-activating and promoting skills, `set_agent_live`, every Agent Workspace tool
+activating and promoting skills, `set_agent_live`, every Agent Workflows tool
 (Phase 5), webhooks and connector writes. Without that, stop at
 each of those steps and name the hand-off to an org admin.
 
@@ -60,7 +60,7 @@ never install a package called `actava-cloud` (any package of that name is not o
   user what to remove, by id, and that it needs the `actava-cloud` CLI, not published yet (or an org admin in
   the dashboard); never call the REST route yourself to do it.
 
-**Is this pack current?** This skill is part of **actava-cloud 0.10.0**. Once per session,
+**Is this pack current?** This skill is part of **actava-cloud 0.10.2**. Once per session,
 when the platform MCP tools are connected, call `whoami` and read `plugins.latest`: if
 it names a newer actava-cloud, tell the user once, with the update in `plugins.update`,
 then carry on. The tools themselves are already current.
@@ -81,6 +81,17 @@ user the org and environment `whoami` names, and change nothing until they confi
 `login.mjs` in the folder (step 4 of `/setup.md`) to give it its own key in the org they sign in to.
 If the user says the work spans orgs, carry on.
 
+**A project `.env`.** When code in this project will call ACTAVA itself (an app, a script, a test
+harness, CI, a deployment's environment variables) and the folder has no ACTAVA `.env` yet, make one
+without waiting to be asked: run `curl -fsSL https://cloud.actava.ai/login.mjs | node --input-type=module - --env <env>`
+in the project folder, with `<env>` the environment `whoami` names. If it says it is signing in to
+replace the saved key, or opens a browser, stop it and ask the user first: that is a new sign-in, not a
+copy. Signed in already, it copies the saved key to `./.env` (with `ACTAVA_ENV`,
+`ACTAVA_BASE_URL` and the org) with no browser, adds `.env` to `.gitignore`, keeps the copy current when
+the key is renewed, and never prints the key. It leaves a `.env` that holds a key of its own alone.
+Never open `.env` afterwards; tell the user it's there, and that an app they deploy should get a
+dedicated key from the API Keys page instead of this one (theirs, admin, and it expires).
+
 ## Tools
 
 The platform MCP tools this skill uses:
@@ -99,7 +110,7 @@ The platform MCP tools this skill uses:
 - Agent card: `get_agent_card_format` (the format: read it first), `lint_agent_card`
 - Agent: `import_agent`, `export_agent`, `diff_agent_versions`, `set_remote_execution`,
   `set_connector_identity`, `create_agent_version`, `preview_agent_live`, `set_agent_live`
-- Several agents: `create_workspace`, `get_workspace`, `set_workspace_steps`,
+- Several agents (Agent Workflows; the tool names still say workspace): `create_workspace`, `get_workspace`, `set_workspace_steps`,
   `set_workspace_remote_execution`, `run_workspace`, `get_workspace_run`,
   `export_workspace` / `import_workspace`
 - Voice agents: `get_voice_agent_format` (the format: read it first), `export_voice_agent`,
@@ -212,7 +223,7 @@ these come from real POCs and each one killed a real failure mode
    session` API. Pair with **confidence-gated auto-advance** — high
    confidence chains to the next step, only low confidence goes to a human.
    That gate is what turns single-step agents into an end-to-end workflow.
-   **In a run nobody is watching** (started by `run_agent` or a workspace) the
+   **In a run nobody is watching** (started by `run_agent` or a workflow) the
    approval gate on the tool that acts (`approval_required_tools`: the send, the
    write) and a plan todo with an approval group stop for a person. **A scheduled
    run is different:** nobody can approve, so it refuses the gated call
@@ -585,15 +596,15 @@ number of runs with the user first.
 Read each version number from the answer, never compute it: a promoted upgrade
 usually moves v1 to v2, and other paths can skip numbers.
 
-## Phase 5 — Several agents: an Agent Workspace (only if the design chains agents)
+## Phase 5 — Several agents: an Agent Workflow (only if the design chains agents)
 
 Build and smoke-test each agent first (Phases 2–4), each live. Agents that hand
-each other files outside a workspace (a builder's bundle to a judge, several
+each other files outside a workflow (a builder's bundle to a judge, several
 bundles to a comparator) do it through the CLI: `actava-cloud files <session_id> --out
 <dir>` from one run, then `actava-cloud run <agent_id> "…" --file <path>` for each file
 to the next (without the CLI: `scripts/platform_files.py files <session_id> --out <dir>`, then
 run-agent's `actava_run_attach.py`). A run can't yet name another session's file.
-For a workspace:
+For a workflow (its tools and ids are still named `workspace`):
 
 1. `create_workspace` with the steps in run order, each `{agent_id}`, or
    `{agent_id, version: "live"}` to pin the version live now (a pin doesn't follow
@@ -605,7 +616,7 @@ For a workspace:
 3. Smoke-test with `run_workspace` (`rows: [{"input": "..."}]`, and
    `version: "live"`: an admin's or owner's run otherwise executes unpinned steps'
    DRAFTS) and follow it with `get_workspace_run` alone. Between steps the
-   workspace continues the shared session's `StepHandoff` by itself. A newer
+   workflow continues the shared session's `StepHandoff` by itself. A newer
    platform says so (`RUNNING`, `hitl.continued_by: "workspace"`); an older one
    reads `PAUSED`. Either way, don't `resume_session` it.
    Only when the run reads `awaiting_input` or `paused` does a step need you: read
@@ -619,7 +630,7 @@ For a workspace:
    leaves out what to redo after it:
    - upload the custom skills and point each card at its new key;
    - upload the knowledge files;
-   - set the workspace's instructions;
+   - set the workflow's instructions;
    - switch remote execution on;
    - set the agents live;
    - pin the steps `live`.
@@ -687,10 +698,10 @@ the environment you build on (or ask an org admin to), then continue with the to
   platform's email tool), GitHub, Twilio, Gamma: an org admin configures them.
   Until then their tools are dropped on import; say so,
   don't substitute a tool that acts as someone else.
-- **Whose connectors a run uses** and **an Agent Workspace**, only where the
+- **Whose connectors a run uses** and **an Agent Workflow**, only where the
   environment doesn't serve `set_connector_identity` or `create_workspace`
   yet: both answer 404 or 405 there.
-- **A workspace step that isn't a plain text agent**: a voice or data-source
+- **A workflow step that isn't a plain text agent**: a voice or data-source
   step, fan-out, a new review gate.
 
 Do not use "Submit for approval" to make an agent runnable; it starts a
@@ -722,7 +733,7 @@ org admin's key is the path.
 | `PAUSED` on a `StepHandoff` with `require_handoff_approval` | a section held for a person: `resume_session` approve runs the next section, reject ends the run `APPROVAL_REJECTED` |
 | a rejected tool-gate call ends `COMPLETED`, and the item is in no list of the result | a tool-gate reject is a tool error the agent continues past (pattern 9): say in the prompt where a refused item goes, or gate with a plan todo if a reject must stop the run |
 | `FAILED` `RESUME_NOT_APPLIED` after answering a question or a re-auth | the run asked the same thing again instead of applying the answer, and was stopped — check what it already did (`export_session`), then start a new run |
-| a run (or a workspace run's `error_code`) `FAILED` `EXECUTOR_LOST` | the platform lost the process running it and failed it; nothing more happens on its own — check what finished steps already did, then start it again |
+| a run (or a workflow run's `error_code`) `FAILED` `EXECUTOR_LOST` | the platform lost the process running it and failed it; nothing more happens on its own — check what finished steps already did, then start it again |
 | import `turn_gates` item, severity `error`, "could not be verified" | a checker skill is still personal — `promote_org_skill` it, re-import with `force_upgrade` |
 | run refused: remote execution off | `set_remote_execution` |
 | Agent runs but artifact is malformed | exact-schema assembly is in the prompt, not a deterministic skill — move it (pattern 1) |
