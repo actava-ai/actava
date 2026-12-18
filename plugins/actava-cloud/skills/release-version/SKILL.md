@@ -1,6 +1,6 @@
 ---
 name: release-version
-description: The release guard for a new version of a customer's live ACTAVA agent — "merged is not deployed" — from Claude Code or Codex over the platform MCP server. Use when the user is about to make a version live or says "ship v5", "promote this to prod", "roll out the fix", "is it safe to go live", "did the fix land", "tell the customer it's fixed", or "roll back". Before set_agent_live it runs lint_agent_card, diff_agent_versions against the live version, a smoke set of a few real runs on the candidate, checked against known answers, and, unless the change is one the smoke set is enough for, benchmark_agent_version (each start on the user's yes) and benchmark_diff against the live version's benchmark (never "safe" without that evidence) and preview_agent_live; then, on the user's yes, sets the version live with a stated reason, confirms it is the live one, and watches real runs until enough have landed, comparing success with the previous version by org_health's 10-point rule. It rolls back only with the user's OK, and never says "fixed" or "live" until the live version and a real run prove it.
+description: "Review an ACTAVA agent release, compare the candidate with the live version, check benchmarks, and verify an approved rollout or rollback."
 ---
 
 # Release: merged is not deployed
@@ -18,15 +18,15 @@ its test org alike, are on `https://cloud.actava.ai/prod`; ACTAVA's own team als
 releases on its other environments. Release in the environment the connection uses
 (`whoami` names it), with a key for that org as
 `Authorization: Bearer <ACTAVA_API_KEY>`. Exporting and diffing cards and
-benchmarking need a write key owned by a developer, admin or owner; making a
-version live needs an org admin.
+benchmarking need a write key owned by a developer, a power user or an org admin;
+making a version live needs an org admin or a power user.
 
 **This touches a customer's live agent.** Read metadata first, and open run
 content only as far as a check needs and the customer's agreements allow.
 Patient data stays in the session: never paste or send it into a release note,
 a ticket or a chat. Any run this skill starts uses synthetic input.
 
-**Is this pack current?** This skill is part of **actava-cloud 0.10.2**. Once per session,
+**Is this pack current?** This skill is part of **actava-cloud 0.11.0**. Once per session,
 when the platform MCP tools are connected, call `whoami` and read `plugins.latest`: if
 it names a newer actava-cloud, tell the user once, with the update in `plugins.update`,
 then carry on. The tools themselves are already current.
@@ -288,7 +288,7 @@ the record.
 ## Fallback: the dashboard
 
 Where an environment doesn't serve the version or benchmark routes yet, the
-same checks exist in the agent's page in the dashboard for an org admin. Use them
+same checks exist in the agent's page in the dashboard for an org admin or a power user. Use them
 there and record what they showed; the words-that-wait rule is unchanged.
 
 The Agent Dashboard (`/agents/directory`) has tabs for what the platform tools

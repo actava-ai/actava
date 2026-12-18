@@ -1,6 +1,6 @@
 ---
 name: "run-agent"
-description: "Deploy and exercise an ACTAVA agent end to end from Claude Code or Codex over the platform MCP server — import an agent JSON, enable remote execution, make a version live, then run it (single runs with the platform MCP tools, batches with the bundled scripts), with or without file attachments, poll status, resume approval pauses, export run history, and analyze the exports. Use when the user wants to import/deploy/promote/version an ACTAVA (ACTAVA) agent, run an agent from the API or a script, send files/PDFs/attachments to an agent run, load-test or batch-run an agent, check why an agent run failed, or pull token/credit/tool-call data out of run exports. Runs in the environment the connection and the project use (whoami and the project's .env say which; a customer's is production), in a test org, never assuming one."
+description: "Run an ACTAVA agent once or in batches, attach files, handle paused sessions, export results, and review tool outcomes, token usage and credits."
 ---
 
 # ACTAVA agent ops
@@ -25,7 +25,7 @@ release goes through `release-version`, which asks before each write.
 synthetic inputs for every run and every batch; never paste or fetch real
 customer records.
 
-**Is this pack current?** This skill is part of **actava-cloud 0.10.2**. Once per session,
+**Is this pack current?** This skill is part of **actava-cloud 0.11.0**. Once per session,
 when the platform MCP tools are connected, call `whoami` and read `plugins.latest`: if
 it names a newer actava-cloud, tell the user once, with the update in `plugins.update`,
 then carry on. The tools themselves are already current.
@@ -108,8 +108,8 @@ say whether it still needs this.
 
 `create_agent_version` → `preview_agent_live` (what going live changes: tools
 and approval gates added or removed) → `set_agent_live`. Going live needs the
-key's owner to be an org admin; a developer's key gets a 403 telling it to
-submit for approval.
+key's owner to be an org admin or a power user; a developer's key gets a 403
+telling it to submit for approval.
 
 **Do not use "Submit for approval" for this.** It starts a two-step governance
 flow that locks a version snapshot, notifies the org admin, and runs a

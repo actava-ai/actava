@@ -1,71 +1,120 @@
-# ACTAVA agent cloud skills
+<h1><img src="docs/actava.svg" alt="" width="44" align="absmiddle"> ACTAVA Agent Cloud</h1>
 
-`actava-cloud` is the skill pack for building on the ACTAVA agent cloud from Claude Code,
-Codex or Claude Cowork. It teaches your coding agent to take an agent from requirements to a
-running, verified agent, run it at scale, release new versions safely, and find out why a run
-went wrong. The skills drive ACTAVA through the ACTAVA agent cloud MCP server, so the main path
-needs no browser.
+Create, test, deploy and investigate agents from the coding assistant you already use.
 
-Documentation: https://cloud.actava.ai/docs
+[Get started](#connect-your-coding-agent) · [Try it offline](#try-it-offline) · [Guides](https://cloud.actava.ai/docs) · [Tool reference](https://cloud.actava.ai/tools) · [Release notes](plugins/actava-cloud/README.md#version)
 
-## What's inside
+**`actava-cloud`** is an open-source plugin for Claude Code, Codex, and Claude Cowork.
+It gives your assistant five workflows and a set of Python tools for running and
+reviewing batches. The [hosted MCP server](https://cloud.actava.ai/docs/connect)
+provides the tools that act on your organization. Installing the plugin and
+connecting to the server are separate steps.
 
-| Skill | When it runs |
-| --- | --- |
-| `actava-cloud:create-agent` | Starting a new agent: requirements intake, design, the agent card, its MCP servers and skills, import, go-live and the first smoke tests |
-| `actava-cloud:run-agent` | Running an agent beyond a few cases: single runs with the tools, batches with the bundled scripts, attachments, export analysis |
-| `actava-cloud:deploy-version` | Cutting any new version: the deploy-and-verify checklist |
-| `actava-cloud:release-version` | Making a new version live: lint, diff and benchmark against the live version, go live with a reason, prove it on real runs |
-| `actava-cloud:investigate-run` | One run failed, or "succeeded" wrongly: the run read end to end, a repro note and a verdict |
+## Try it offline
 
-Describe the work in plain language ("build a new ACTAVA agent from these requirements",
-"why did this run fail?") and the right skill starts itself.
+**One voice agent. Twenty-two guards. Only one saw the riders.**
 
-## Set up
+In [Valedorn](examples/valedorn), Ari and Taran share the Watch agent. The game
+prepares a different account for each of them. When the player defeats two
+raiders, the private guide knows one remains. Ari remembers seeing three leave.
 
-The quickest way: ask your coding agent to follow https://cloud.actava.ai/setup.md. It connects
-the MCP server, signs you in through your browser and installs this pack.
+![One Watch agent connects 22 guard posts across Valedorn](examples/valedorn/watch.jpg)
 
-By hand, connect the MCP server first: `https://cloud.actava.ai/prod`, under the name
-`actava-cloud` (each client's steps are at https://cloud.actava.ai/docs/connect). Then install
-the pack.
+From a checkout with Node.js 22.13+ or 24, try the first quest.
 
-**Claude Code**
+```sh
+node examples/valedorn/tools/demo.mjs
+```
 
-```bash
+This prints the facts each speaker receives using the game's scene builder.
+Add `--play` to choose each action. Try `ari` and `facts`, then `taran` and
+`facts`. You can see why the same agent should answer differently.
+No packages, API key, graphics download or credits required.
+
+[Build the Watch](docs/first-agent.md) · [Play the full game](examples/valedorn/README.md#play-the-full-game) · [How the cast works](examples/valedorn/VOICE.md)
+
+## Connect your coding agent
+
+Use a test organization and synthetic inputs. Connecting an app requires an
+organization admin or power user. A build can create resources, make an agent
+live in that organization, and spend credits.
+
+**Guided setup** · Paste this into your coding agent.
+
+> Read https://cloud.actava.ai/setup.md and walk me through setup for this app.
+> Use https://cloud.actava.ai/prod and stop if the instructions name a different
+> environment. Check the connection with whoami. Show me the organization and
+> permission level before creating anything.
+
+**Manual setup** · Pick your client below. If you already have the
+`actava-cloud` connection, keep it and skip the first command.
+
+### Claude Code
+
+```sh
+claude mcp add --transport http --scope user actava-cloud "https://cloud.actava.ai/prod?tools=all"
 claude plugin marketplace add actava-ai/actava
 claude plugin install actava-cloud@actava
 ```
 
-**Codex** (the CLI and the app share it)
+Open `/mcp` in Claude Code, select `actava-cloud`, and authenticate in your browser.
 
-```bash
+### Codex
+
+```sh
+codex mcp add actava-cloud --url https://cloud.actava.ai/prod
 codex plugin marketplace add actava-ai/actava
 codex plugin add actava-cloud@actava
 ```
 
-**Claude Desktop (Cowork)**: download
-[actava-cloud.plugin](https://github.com/actava-ai/actava/releases/latest/download/actava-cloud.plugin)
-from the latest release, open it in Cowork and click **Install**.
+Complete the browser sign-in. If it did not open, run `codex mcp login actava-cloud`.
+The CLI and desktop app share the connection.
 
-## Update
+### Claude Cowork
 
-Each skill checks once per session whether a newer pack is out, and says so.
+Add `https://cloud.actava.ai/prod` as a custom connector named `actava-cloud`.
+Sign in, download [actava-cloud.plugin](https://github.com/actava-ai/actava/releases/latest/download/actava-cloud.plugin),
+open it in Cowork, and choose **Install**.
 
-- Claude Code: `claude plugin marketplace update actava && claude plugin update actava-cloud@actava`, then restart Claude Code.
-- Codex: `codex plugin marketplace upgrade actava`, then restart Codex.
-- Cowork: install the newest `actava-cloud.plugin` over the old one.
+Other MCP clients can [connect to the server directly](https://cloud.actava.ai/docs/connect).
 
-## This repository
+## Check the connection
 
-- `.claude-plugin/marketplace.json`: the `actava` marketplace, listing the one plugin.
-- `plugins/actava-cloud/`: the pack. Its README lists what each skill needs and the release
-  notes for every version.
-- `.github/workflows/release.yml`: publishes `actava-cloud.plugin` to a release for each new version.
+Start a new session and ask **“Which ACTAVA organization am I connected to?
+Use `whoami` and show the environment and my permission level.”**
 
-The tree is written from ACTAVA's own source, one commit per published version, so a pull
-request here would be overwritten by the next release: please open an issue instead.
+Confirm the organization is your test organization and the environment is
+`prod`. The address selects a platform environment. Your sign-in determines
+the organization and permissions. Never paste a key into chat.
 
-## License
+## Build your first agent
 
-Apache-2.0. See [LICENSE](LICENSE).
+> Read the Valedorn example. Draft the Watch as one voice agent for the
+> guards. Keep each guard's testimony separate. Show me a test where the
+> player tries to tell Taran what Ari saw. Wait for approval before writing
+> to ACTAVA or running a billable test.
+
+[Follow the walkthrough](docs/first-agent.md) to compare two characters,
+check what was sent to the agent, and decide whether to promote a version.
+
+## Choose a workflow
+
+| Ask your assistant to… | Skill |
+| --- | --- |
+| Turn requirements into an agent and test the first cases | [create-agent](plugins/actava-cloud/skills/create-agent/SKILL.md) |
+| Run a batch, attach files, or analyze the results | [run-agent](plugins/actava-cloud/skills/run-agent/SKILL.md) |
+| Deploy a revision in a test organization and verify it | [deploy-version](plugins/actava-cloud/skills/deploy-version/SKILL.md) |
+| Compare versions, review the impact, and release with approval | [release-version](plugins/actava-cloud/skills/release-version/SKILL.md) |
+| Trace an unexpected answer back to a tool call or artifact | [investigate-run](plugins/actava-cloud/skills/investigate-run/SKILL.md) |
+
+You can also call a skill by name, such as `actava-cloud:investigate-run`.
+
+## Reference
+
+- [Updates, credentials, and troubleshooting](docs/troubleshooting.md)
+- [Plugin requirements and version history](plugins/actava-cloud/README.md)
+- [Local checks, packaging, and contributions](CONTRIBUTING.md)
+- [Reporting a security issue](SECURITY.md)
+
+The plugin, Valedorn, and tools in this repository are licensed under
+[Apache-2.0](LICENSE). The hosted ACTAVA service runs separately.

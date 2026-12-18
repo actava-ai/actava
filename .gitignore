@@ -1,0 +1,33 @@
+# Local credentials, client state, and run artifacts
+.env
+.env.*
+!.env.example
+.actava/
+.certs/
+*.pem
+*.key
+*.export.json
+**/runs/
+_result*.jsonl
+run_*.json
+first_*.json
+paused_*.json
+export_*.json
+
+# Local workspaces. Only curated examples are part of the public distribution.
+/examples/*
+!/examples/valedorn/
+/pool/
+/sites/
+
+# Development and distribution
+/dist/
+*.plugin
+*.log
+*.py[cod]
+__pycache__/
+.venv/
+.pytest_cache/
+.DS_Store
+node_modules/
+.vercel/

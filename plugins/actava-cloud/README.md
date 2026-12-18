@@ -1,105 +1,110 @@
-# ACTAVA cloud — build, run and release agents
+# ACTAVA Agent Cloud plugin
 
-The builder's skill pack for ACTAVA, for everyone building systems on the ACTAVA
-agent cloud: take an agent from raw requirements to a running, verified agent,
-drive it at scale, cut and release new versions, and find out why a run went wrong.
-It runs from **Claude Code, Codex or Cowork**, driving the platform through the
-**ACTAVA cloud MCP server** (`actava-cloud`) — no browser for the main path. The
-pack, the MCP server and the CLI share the name.
+Use `actava-cloud` with Claude Code, Codex or Claude Cowork. The plugin
+supplies five skills, reference material and local scripts. The hosted MCP
+server supplies the tools available to your organization.
 
-Invoke a skill by name as `actava-cloud:<skill>` (for example
-`actava-cloud:create-agent`), or just describe the work and it triggers itself.
+[Connect a client](https://cloud.actava.ai/docs/connect) · [Documentation](https://cloud.actava.ai/docs) · [Tool reference](https://cloud.actava.ai/tools) · [Version history](#version)
 
-## What's inside
+## Start here
 
-### Build
+1. Add `https://cloud.actava.ai/prod` as the `actava-cloud` MCP connection.
+   Complete browser sign-in and install the plugin for your client.
+2. Start a new session. Ask “Use whoami to show the organization,
+   environment and permissions on this connection.”
+3. Choose a test organization and synthetic inputs. Ask your assistant to
+   outline the planned changes and tests before it writes or spends credits.
 
-Three skills that hand off to each other along the build lifecycle:
+## Skills
 
-| Skill | When it runs | What it does |
-|---|---|---|
-| **create-agent** | Starting a new agent | Requirements intake (roadmap, audit sheet, target schema, forms → build spec via the "POC Delta" method), design from proven patterns, author the export JSON, wire MCP servers and skills (upload, activate, promote), import, go live in your test org, smoke-test the first 2–3 cases. |
-| **run-agent** | Running an agent beyond 3 cases | Single runs with the platform MCP tools; batches with the bundled scripts: run / poll / export, attachments, export analysis, and the full gotcha list. |
-| **deploy-version** | Cutting any new version | Deploy-and-verify checklist: skill-first updates, import and go-live, and a run-and-verify script that checks real output deterministically and notifies on completion. |
+Describe the task or name a skill explicitly, such as `actava-cloud:investigate-run`.
 
-`create-agent` carries deep-dive references: the requirements-intake method, a
-worked form→schema mapping (synthetic) and all 12 design patterns with provenance.
-The agent-card format itself is served by the MCP server (`get_agent_card_format`),
-so it is current without a plugin update.
+| Skill | What to ask for |
+| --- | --- |
+| **create-agent** | Turn requirements into a card, connect tools and check the first result. |
+| **run-agent** | Start and monitor runs, attach files, handle approval pauses and analyze exports. |
+| **deploy-version** | Deploy a revision in a test organization and verify the resulting behavior. |
+| **release-version** | Compare versions, review benchmarks and verify a rollout after approval. |
+| **investigate-run** | Trace an unexpected answer, check the actual artifact and document a reproducible case. |
 
-### Release and investigate
+The server provides current formats and tool schemas. If a tool is absent from
+the initial list, use `find_more_tools`. The tool's availability still depends
+on your organization and permissions.
 
-Two skills for agents already live. They change nothing unless the user says yes:
+## Local scripts
 
-| Skill | When it runs | What it does |
-|---|---|---|
-| **investigate-run** | One run failed, or "succeeded" wrongly | Reads the run and its trace, pairs every tool call with its result, checks the artifact, compares the run's version with the live one, finds siblings, and writes a repro note for engineering with a verdict: fix in the agent, or needs the platform. |
-| **release-version** | Making a new version live, or a code fix landing | The release guard: lint, card diff and benchmark diff against the live version, preview, go live with a reason, then prove it on real runs and compare success with the previous version. Rolls back only with the user's OK; never says "fixed" before it's proven. |
+The scripts use Python 3.10+ and the standard library. The verification template
+also needs Bash. From the installed plugin folder, inspect a batch offline.
 
-`investigate-run` carries its repro-note template (`reference/repro-note.md`).
+```sh
+python3 skills/run-agent/scripts/analyze_runs.py --help
+python3 skills/run-agent/scripts/analyze_runs.py
+```
 
-## Using it
+The second command uses the newest batch in `~/.actava/runs` or `ACTAVA_RUNS_DIR`.
+Pass a directory to select another batch. Set `TOOL` to inspect matching tool
+outcomes. A completed run with a failed export still needs review.
 
-Just describe the work in plain language — the skills trigger themselves:
-
-- "Build a new ACTAVA agent from these requirements"
-- "Run this agent over the API and export the results"
-- "Cut a new version of the agent and verify it"
-- "Why did this run fail?" · "Ship v5 to prod" · "Did the fix land?"
-
-## Requirements
-
-### Build
-
-- **The ACTAVA cloud MCP server, connected to your test org**: `https://cloud.actava.ai/prod`
-  with your key as `Authorization: Bearer <ACTAVA_API_KEY>` (setup per client —
-  Claude Code, Codex, Claude Desktop and Cowork — at
-  `https://cloud.actava.ai/install`). The skills build in the environment the
-  connection and the project use (`whoami` and the project's `.env` say which); for a
-  customer that is production.
-- **To install:** Claude Code and Codex from the `actava` marketplace
-  (`claude plugin marketplace add actava-ai/actava`, then `actava-cloud@actava`); Cowork
-  from the `.plugin` file on the latest GitHub release,
-  `https://github.com/actava-ai/actava/releases/latest/download/actava-cloud.plugin`
-  (open it in Cowork and click Install; a newer file over it is the update). In
-  Cowork the batch scripts run in its sandbox, which needs network access to the
-  API (`api.actava.ai`).
-- **A test org (or project) of your own, where you are an org admin, and an
-  `admin`-tier key you own.** Registering MCP servers, activating and promoting skills,
-  going live and exporting sessions all need it. Never an org that serves real users:
-  the build skills write without asking at each step. Without org admin, each of those
-  steps is a hand-off to an org admin, and the skills name it where it happens.
-- `ACTAVA_API_KEY` and the environment for the batch scripts: the project's `.env`
-  (`login.mjs --env prod` writes both) or `ACTAVA_ENV=prod` in the shell. They assume no
-  environment, and stop and say so when none is set. They write run output to
-  `$ACTAVA_RUNS_DIR` (default `~/.actava/runs`), never the working directory.
-- **Synthetic data only.** Run output enters the coding agent's conversation and
-  the scripts' output folder. Never paste or fetch real customer records.
-
-A few steps stay in the dashboard: deciding a skill review and OAuth
-connector grants — and a new version of a skill already in the org store, until
-`upload_org_skill_version`'s route reaches the environment.
-
-### Release and investigate
-
-- **A connection to the org the live agent runs in**, at
-  `https://cloud.actava.ai/prod`, with a key for that org: a key reads its own org
-  only. `export_session` needs an admin key, diffing and benchmarking a write key,
-  and making a version live an org admin.
-- **Real data, handled as such.** These skills read live runs. They read metadata
-  first, open run content only where the agreements allow it, and keep patient
-  data out of every note and ticket. Any run they start uses synthetic input.
-
-## Conventions baked in
-
-- **Cost is always stated in credits** — never dollars.
-- **Model researches, code emits** — exact-schema artifacts are built by a
-  deterministic skill, never hand-written by the model.
-- **Verify the artifact, not "COMPLETED"** — every check is on the real output.
-- **Read-only until the user says yes** (release and investigate) — and "fixed" or
-  "live" only once the live version and a real run prove it.
+Network scripts resolve a project key, a shell key or the saved ACTAVA sign-in,
+in that order. Set the environment explicitly. Verify the target in a trusted
+project with `python3 skills/create-agent/scripts/platform_files.py whoami`.
+Keep keys, transcripts, run exports and pending approval data private. Resume
+a paused session by ID to avoid starting a second run.
 
 ## Version
+
+0.11.0 — The batch analyzer now reads structured tool results, reports partial
+billing and tolerates damaged rows. Authenticated scripts refuse redirects.
+The verification template no longer handles a plaintext key in shell output.
+Use HTTPS for custom API hosts. Loopback development still supports HTTP.
+
+0.10.9 — investigate-run reads a status-only view (a key made with a level) as the session's status,
+which names no turn, so it says which turn it belongs to is unverified; and a Full access key reads its
+own run's files and its own ended run's compact result. create-agent reports what a workflow import did, from the import's
+answer: its preflight is advisory.
+
+0.10.8 — the deletes a key may make are tools now: removing an agent, a schedule, a webhook (and
+rotating its secret), an MCP server without a stored credential, or an adapter's tool, archiving or
+restoring an adapter, re-importing its OpenAPI. create-agent names what goes and calls one only on the
+user's yes. Dropping a connector's credential stays a person's: its tool answers the Connectors page and
+sends nothing. investigate-run knows a key made with a level reads another run's status only.
+
+0.10.7 — the skills know the power user role. A power user's key goes live, runs Agent
+Workflows, changes connector settings, registers MCP servers and turns catalog skills on, as an org
+admin's does, so create-agent no longer stops at those steps to hand them to an org admin. A
+connector's token and credentials, probing an MCP address, testing an adapter and setting or
+rotating an adapter secret later stay in the dashboard, whatever the key; secrets given when an MCP
+server or adapter is created are set by a key. Switching an existing skill takes an org admin, or a power user for
+a skill they turned on. Promoting a skill to the org store, a store skill's new versions and
+webhooks still need an org admin, and the skills still name that hand-off. run-agent, deploy-version, release-version and investigate-run say
+the same.
+
+0.10.6 — create-agent asks where the organization keeps its documents before it designs for them.
+It reads `knowledge_store` in `get_agent_card_format`: with `kb` it uses the knowledge base as
+before; with `folders` (an organization that keeps its documents in Files) it leaves `kb_scopes`
+and `Knowledge` out of the card, skips the knowledge-base step and puts the documents in a folder
+the agent uses. A knowledge-base tool that answers `kb_retired_use_folders` means the same.
+When the store reads `unknown` it asks the platform (`list_knowledge_files`) instead of assuming
+either, and asks once more when the platform could not tell (`KNOWLEDGE_STORE_UNAVAILABLE`).
+A refused knowledge-base call is never sent again: any knowledge-base tool's
+`kb_retired_use_folders`, the status poll included, ends the knowledge-base step. investigate-run
+reads that answer, and `get_agent`'s `organization_uses_files`, as the verdict for a `Knowledge`
+agent that found nothing, and `platform_files.py kb-upload` says it plainly.
+
+0.10.5 — create-agent makes and fills a folder the user wants that doesn't exist yet
+(`create_folder`, `upload_folder_file`), asks before sharing it with other people, and after a test
+run checks what the agent wrote in the folder (`list_folder_files`, `read_folder_file`), not only
+its reply.
+
+0.10.4 — an agent's folders and run-start briefing, in the same flow as building it. create-agent
+asks where the agent works (its own folder, one per person who runs it; an existing folder every
+run shares; or starting empty) and which other folders it can read or edit, then sets them with `create_agent`'s
+`folders`, the card's `folders` block or `set_agent_folders`, and checks they applied. The briefing
+stays on unless the user wants each run to start fresh, and prompts no longer ask for a run log.
+deploy-version says folder settings are not part of a version: they change every run at once.
+
+0.10.3 — the plugin is listed as **ACTAVA Agent Cloud** (its `displayName`), the name the MCP server
+already gives itself, instead of a name made from its id ("Actava cloud"). No skill changed.
 
 0.10.2 — a project gets its `.env` without re-running setup. When code in a folder will call ACTAVA
 itself and the folder has no ACTAVA `.env`, every skill runs `login.mjs` there, which now copies the saved

@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#161716">
+<title>Valedorn • The Silent Bell</title>
+<link rel="icon" type="image/svg+xml" href="./mark.svg">
+<style>
+body{margin:0;background:#101313;color:#eadcbf;overflow:hidden}
+#world{display:block;width:100vw;height:100vh;outline:none}
+#loading,#error:not(:empty){position:fixed;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;background:radial-gradient(ellipse at 50% 47%,#262723 1%,#101211 47%,#080909 91%);z-index:50}
+#loading{transition:opacity .55s ease;pointer-events:none}
+#loading img{width:90px;filter:drop-shadow(0 4px 14px #000)}
+#loading h1{font:400 clamp(28px,5vw,72px) Georgia,serif;letter-spacing:.23em;margin:21px 0 0 .23em;color:#ebd09a}
+#loading p{font:400 13px Georgia,serif;letter-spacing:.3em;text-transform:uppercase;color:#c7b99b}
+#loading i{width:clamp(270px,36vw,540px);height:1px;background:#634c32;position:relative;margin-top:25px}
+#loading i:after{content:'';position:absolute;left:0;top:0;bottom:0;background:linear-gradient(90deg,#69512e,#ffdf99);width:var(--loaded,11%);transition:width .5s;box-shadow:0 0 5px #b88044}
+#loading small{color:#a69a7e;font:13px Georgia,serif;letter-spacing:.06em;margin-top:20px}
+#error:empty{display:none}
+#error:not(:empty){padding:4vh 8%;z-index:60;overflow:auto;box-sizing:border-box;font:17px/1.6 Georgia,serif;text-align:center}
+#error section{margin:auto;width:min(590px,100%)}
+#error img{width:64px}
+#error small{display:block;color:#bf9c60;font:14px/2.2 Georgia,serif;letter-spacing:.23em;text-transform:uppercase}
+#error h1{font:normal clamp(28px,4vw,44px)/1.15 Baskerville,Palatino,Georgia,serif;letter-spacing:.02em;color:#f6ddb0;margin:23px auto 15px}
+#error a,#error button{font:inherit;display:inline-block;cursor:pointer;border:1px solid #b18a51;background:#29251d;color:#ffe7bb;letter-spacing:.036em;padding:.5em 2em;margin:13px;text-decoration:none}
+#error a:hover,#error button:hover,#error button:focus,#error a:focus{outline:1px solid #ebbf74;outline-offset:3px}
+#error details{color:#c2b49d;margin-top:16px;font-size:14px}
+#error summary{cursor:pointer}
+#error pre{padding:1.15em;white-space:pre-wrap;text-align:left;overflow-wrap:anywhere;overflow:auto;max-height:18vh;font-size:12px;background:#0004}
+</style>
+</head>
+<body>
+<canvas id="world" tabindex="0" aria-label="Valedorn, a third-person journey. Press the slash key for controls or M for the map."></canvas>
+<div id="interface"></div>
+<div id="loading" aria-live="polite"><img src="./mark.svg" alt=""><h1>VALEDORN</h1><p>The Silent Bell</p><i></i><small>Surveying the valley</small></div>
+<div id="error" role="alert"></div>
+<script>
+// A double-click on either source index is a common first visit. Local ES
+// modules may never execute in that case, so give directions before boot.
+if(location.protocol==='file:'&&!document.documentElement.hasAttribute('data-portable')){
+  const relative=/\/dist\/index\.html$/i.test(location.pathname)?'../':'./'
+  const box=document.getElementById('error')
+  box.innerHTML='<section><img src="./mark.svg" alt=""><small>Valedorn</small><h1>Open the offline edition</h1><p>This page runs on the local game server. For a direct launch, open <em>Valedorn.html</em> in the output folder with desktop Chrome.</p><a>Open Valedorn</a><p>If you have the source files, run <code>npm ci</code> and then <code>npm run portable</code> from the game folder to create the offline edition.</p></section>'
+  box.querySelector('a').href=relative+'output/Valedorn.html'
+}
+</script>
+<script type="module" src="./src/main.js"></script>
+</body></html>
