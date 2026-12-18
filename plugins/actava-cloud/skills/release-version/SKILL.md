@@ -1,6 +1,6 @@
 ---
 name: release-version
-description: The release guard for a new version of a customer's live ACTAVA agent — "merged is not deployed" — from Claude Code or Codex over the platform MCP server. Use when the user is about to make a version live or says "ship v5", "promote this to prod", "roll out the fix", "is it safe to go live", "did the fix land", "tell the customer it's fixed", or "roll back". Before set_agent_live it runs lint_agent_card, diff_agent_versions against the live version, a smoke set of a few real runs on the candidate, checked against known answers, and, unless the change is one the smoke set is enough for, benchmark_agent_version (each start on the user's yes) and benchmark_diff against the live version's benchmark (never "safe" without that evidence) and preview_agent_live; then, on the user's yes, sets the version live with a stated reason, confirms it is the live one, and watches real runs until enough have landed, comparing success with the previous version by org_health's 10-point rule. It rolls back only with the user's OK, and never says "fixed" or "live" until the live version and a real run prove it.
+description: "Review an ACTAVA agent release, compare the candidate with the live version, check benchmarks, and verify an approved rollout or rollback."
 ---
 
 # Release: merged is not deployed
@@ -18,15 +18,15 @@ its test org alike, are on `https://cloud.actava.ai/prod`; ACTAVA's own team als
 releases on its other environments. Release in the environment the connection uses
 (`whoami` names it), with a key for that org as
 `Authorization: Bearer <ACTAVA_API_KEY>`. Exporting and diffing cards and
-benchmarking need a write key owned by a developer, admin or owner; making a
-version live needs an org admin.
+benchmarking need a write key owned by a developer, a power user or an org admin;
+making a version live needs an org admin or a power user.
 
 **This touches a customer's live agent.** Read metadata first, and open run
 content only as far as a check needs and the customer's agreements allow.
 Patient data stays in the session: never paste or send it into a release note,
 a ticket or a chat. Any run this skill starts uses synthetic input.
 
-**Is this pack current?** This skill is part of **actava-cloud 0.10.0**. Once per session,
+**Is this pack current?** This skill is part of **actava-cloud 0.11.0**. Once per session,
 when the platform MCP tools are connected, call `whoami` and read `plugins.latest`: if
 it names a newer actava-cloud, tell the user once, with the update in `plugins.update`,
 then carry on. The tools themselves are already current.
@@ -46,6 +46,17 @@ whichever org the app last signed in to. Don't carry on silently. Before the fir
 user the org and environment `whoami` names, and change nothing until they confirm that org, or run
 `login.mjs` in the folder (step 4 of `/setup.md`) to give it its own key in the org they sign in to.
 If the user says the work spans orgs, carry on.
+
+**A project `.env`.** When code in this project will call ACTAVA itself (an app, a script, a test
+harness, CI, a deployment's environment variables) and the folder has no ACTAVA `.env` yet, make one
+without waiting to be asked: run `curl -fsSL https://cloud.actava.ai/login.mjs | node --input-type=module - --env <env>`
+in the project folder, with `<env>` the environment `whoami` names. If it says it is signing in to
+replace the saved key, or opens a browser, stop it and ask the user first: that is a new sign-in, not a
+copy. Signed in already, it copies the saved key to `./.env` (with `ACTAVA_ENV`,
+`ACTAVA_BASE_URL` and the org) with no browser, adds `.env` to `.gitignore`, keeps the copy current when
+the key is renewed, and never prints the key. It leaves a `.env` that holds a key of its own alone.
+Never open `.env` afterwards; tell the user it's there, and that an app they deploy should get a
+dedicated key from the API Keys page instead of this one (theirs, admin, and it expires).
 
 ## Tools
 
@@ -277,7 +288,7 @@ the record.
 ## Fallback: the dashboard
 
 Where an environment doesn't serve the version or benchmark routes yet, the
-same checks exist in the agent's page in the dashboard for an org admin. Use them
+same checks exist in the agent's page in the dashboard for an org admin or a power user. Use them
 there and record what they showed; the words-that-wait rule is unchanged.
 
 The Agent Dashboard (`/agents/directory`) has tabs for what the platform tools

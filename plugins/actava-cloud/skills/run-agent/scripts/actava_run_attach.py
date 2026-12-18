@@ -99,6 +99,7 @@ def q(value):
 # (the folder with .git), never the home folder's own: its key, environment, base and org are used
 # together, and a shell variable that says otherwise stops the script. No such .env: the
 # shell's key, else the key login.mjs saved for every folder (~/.actava/credentials.env). Never a keychain.
+os.umask(0o077)  # Run data and downloads are private to the current user.
 SETTINGS = ("ACTAVA_API_KEY", "ACTAVA_ENV", "ACTAVA_BASE_URL", "ACTAVA_KEY_ORG_ID", "ACTAVA_ORG_NAME", "ACTAVA_ORG_ID")
 BASES = {"local": "http://localhost:8080", "dev": "https://api.dev.actava.ai", "stg": "https://api.stg.actava.ai", "prod": "https://api.actava.ai"}
 # No default environment. Customers build in a test org on production; ACTAVA's own team also has
@@ -149,13 +150,32 @@ def project_env(cwd=None):
     return None, None
 
 
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    """An API key belongs only to the selected API origin."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+api = urllib.request.build_opener(NoRedirect())
+
+
 def base_from_env():
-    """ACTAVA_BASE_URL (ACTAVA_BASE is the older name), else ACTAVA_ENV's base. There is no default
-    environment: with neither set, it stops (exit 2) before anything is sent."""
-    base = (os.getenv("ACTAVA_BASE_URL") or os.getenv("ACTAVA_BASE") or "").strip()
+    """Validate the destination before reading attachments or sending a key."""
+    base = os.getenv("ACTAVA_BASE_URL") or os.getenv("ACTAVA_BASE") or ""
     if base:
-        if not re.match(r"^https?://", base):
-            sys.stderr.write("ACTAVA_BASE_URL must be an http(s) URL\n")
+        try:
+            parsed = urllib.parse.urlsplit(base)
+            host = parsed.hostname
+            port = parsed.port  # raises for malformed and out-of-range ports
+            local = host in ("localhost", "127.0.0.1", "::1")
+            if (not host or parsed.username is not None or port == 0 or
+                    not (parsed.scheme == "https" or parsed.scheme == "http" and local) or
+                    any(c in base for c in "?#\\") or re.search(r"[\x00-\x20\x7f]", base)):
+                raise ValueError()
+        except ValueError:
+            sys.stderr.write("ACTAVA_BASE_URL must be an HTTPS URL without credentials, query or fragment. "
+                             "Plain HTTP is allowed only on loopback. Nothing was sent.\n")
             sys.exit(2)
         return base.rstrip("/")
     env = (os.getenv("ACTAVA_ENV") or "").strip()
@@ -163,7 +183,7 @@ def base_from_env():
         sys.stderr.write(NO_ENV)
         sys.exit(2)
     if env not in BASES:
-        sys.stderr.write(f"ACTAVA_ENV must be local, dev, stg or prod (got {env!r})\n")
+        sys.stderr.write("ACTAVA_ENV must be local, dev, stg or prod\n")
         sys.exit(2)
     return BASES[env]
 
@@ -211,8 +231,9 @@ def use_project_settings():
         os.environ.update(values)
         where = "your saved key" if saved else f"key from {shown}"
     if os.environ.get("ACTAVA_API_KEY") and os.environ.get("ACTAVA_SETTINGS_SHOWN") != "1":
-        org = (os.environ.get("ACTAVA_ORG_NAME") or os.environ.get("ACTAVA_KEY_ORG_ID") or "").strip() or "org not recorded (run login.mjs again)"
-        sys.stderr.write(f"ACTAVA: {org} ({(os.environ.get('ACTAVA_ENV') or '').strip() or 'ACTAVA_BASE_URL'}, {base_from_env()}), {where}\n")
+        org = (os.environ.get("ACTAVA_ORG_NAME") or "").strip() or "org name not recorded (run whoami)"
+        origin = urllib.parse.urlsplit(base_from_env())
+        sys.stderr.write(f"ACTAVA: {org} ({(os.environ.get('ACTAVA_ENV') or '').strip() or 'ACTAVA_BASE_URL'}, {origin.scheme}://{origin.netloc}), {where}\n")
 
 
 use_project_settings()
@@ -274,7 +295,7 @@ def req(method, path, body=None, timeout=300):
     r = urllib.request.Request(BASE + path, data=data, method=method,
                                headers={"X-API-Key": KEY, "Content-Type": "application/json"})
     try:
-        with urllib.request.urlopen(r, timeout=timeout) as resp:
+        with api.open(r, timeout=timeout) as resp:
             raw = resp.read().decode("utf-8", "replace")
             try:
                 return resp.status, json.loads(raw or "{}")
@@ -330,7 +351,7 @@ if ATTACH:
 else:
     st, resp = req("POST", f"/v1/agents/{q(AGENT)}/run", body)
     if st not in (200, 201, 202) or not isinstance(resp, dict) or not resp.get("session_id"):
-        print(f"SUBMIT FAILED  http={st}  {json.dumps(resp)[:400]}", file=sys.stderr)
+        print(f"SUBMIT FAILED  http={st}", file=sys.stderr)
         sys.exit(1)
     sid = resp["session_id"]
 print(f"session_id : {sid}")
@@ -378,7 +399,8 @@ if st != 200 or not isinstance(exp, dict):
     print(f"EXPORT FAILED http={st} (the export needs an `admin` key) -- arrival not verified", file=sys.stderr)
     sys.exit(1)
 os.makedirs(OUTDIR, exist_ok=True)
-out = os.path.join(OUTDIR, f"export_{sid}.json")
+safe_sid = re.sub(r"[^A-Za-z0-9_-]", "_", str(sid))
+out = os.path.join(OUTDIR, f"export_{safe_sid}.json")
 with open(out, "w") as f:
     json.dump(exp, f)
 print(f"export     : {out}")

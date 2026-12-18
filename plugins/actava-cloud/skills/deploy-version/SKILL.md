@@ -1,6 +1,6 @@
 ---
 name: deploy-version
-description: Deploy-and-verify checklist for a new ACTAVA agent version, from Claude Code or Codex over the platform MCP server. Use this whenever a new version of an ACTAVA (ACTAVA) agent is created, built, imported, promoted, deployed, shipped, cut, versioned, or rolled out — including phrasings like "cut a new version", "new agent build", "ship the agent", or "publish/roll out the agent". It ensures any skill the agent depends on is uploaded, activated and promoted first, the agent is imported and made live through the platform MCP tools, and then a run-and-verify script runs it end to end, checks the real output deterministically, and sends a desktop notification when done. Runs in the environment the connection and the project use (whoami and the project's .env say which; a customer's is production), in a test org; an agent that serves real users is released with release-version instead.
+description: "Deploy a new ACTAVA agent revision in a test organization. Check its dependencies and verify the version with a real run and expected output."
 ---
 
 # Deploy + verify a new ACTAVA agent version
@@ -25,7 +25,7 @@ an agent that does goes through `release-version`, which asks before each write.
 **Run output enters this conversation, and the verify script writes it to disk.** Use
 synthetic inputs; never paste or fetch real customer records.
 
-**Is this pack current?** This skill is part of **actava-cloud 0.10.0**. Once per session,
+**Is this pack current?** This skill is part of **actava-cloud 0.11.0**. Once per session,
 when the platform MCP tools are connected, call `whoami` and read `plugins.latest`: if
 it names a newer actava-cloud, tell the user once, with the update in `plugins.update`,
 then carry on. The tools themselves are already current.
@@ -46,6 +46,17 @@ user the org and environment `whoami` names, and change nothing until they confi
 `login.mjs` in the folder (step 4 of `/setup.md`) to give it its own key in the org they sign in to.
 If the user says the work spans orgs, carry on.
 
+**A project `.env`.** When code in this project will call ACTAVA itself (an app, a script, a test
+harness, CI, a deployment's environment variables) and the folder has no ACTAVA `.env` yet, make one
+without waiting to be asked: run `curl -fsSL https://cloud.actava.ai/login.mjs | node --input-type=module - --env <env>`
+in the project folder, with `<env>` the environment `whoami` names. If it says it is signing in to
+replace the saved key, or opens a browser, stop it and ask the user first: that is a new sign-in, not a
+copy. Signed in already, it copies the saved key to `./.env` (with `ACTAVA_ENV`,
+`ACTAVA_BASE_URL` and the org) with no browser, adds `.env` to `.gitignore`, keeps the copy current when
+the key is renewed, and never prints the key. It leaves a `.env` that holds a key of its own alone.
+Never open `.env` afterwards; tell the user it's there, and that an app they deploy should get a
+dedicated key from the API Keys page instead of this one (theirs, admin, and it expires).
+
 ## Tools
 
 The platform MCP tools this skill uses: `import_org_skill`, `list_org_skill_reviews`,
@@ -53,7 +64,7 @@ The platform MCP tools this skill uses: `import_org_skill`, `list_org_skill_revi
 `import_agent`, `get_agent`, `diff_agent_versions`, `set_remote_execution`, `create_agent_version`,
 `preview_agent_live`, `set_agent_live`, `run_agent`, `wait_for_session`,
 `resume_session`, `export_session`, `submit_agent_for_approval`,
-`withdraw_agent_submission`, `decide_agent_submission`.
+`withdraw_agent_submission`, `decide_agent_submission`, `get_agent_folders`, `set_agent_folders`.
 
 ## 1. If the agent uses a skill, update the skill FIRST
 
@@ -110,13 +121,23 @@ the org store **before** the import, or the import drops it.
 - `set_remote_execution` with `enabled: true` unless the import's `next_steps` say it is
   already on (an imported agent lands with it off unless the card sets
   `allow_remote_execution: true`; the API can't trigger the agent without it).
-- `preview_agent_live` → `set_agent_live` (needs an org-admin key owner) with the version
+- `preview_agent_live` → `set_agent_live` (needs a key owner who is an org admin or a power user) with the version
   the import answered: an import with `promote: true` already cut it, so
   `create_agent_version` is only for changes made in the draft after the import (right
   after a promoted import it creates nothing: `created: false`). This is the direct
-  org-admin release workflow; submission is a separate governance workflow.
+  release workflow for an org admin or a power user; submission is a separate governance
+  workflow.
 - Read the version number from the results, never compute it (a promoted upgrade usually
   moves v1 to v2; other paths can skip numbers).
+- **Folders are not part of the version.** The agent's home folder, attached folders and
+  briefing apply to every run at once, and `set_agent_live` neither carries nor undoes them. If
+  the card has a `folders` block (format 1.14), the import applies it to the agent right away,
+  live runs included, so on a live agent get the user's yes before importing it. Read the import's
+  `folders` answer: `import_warnings` name a folder it couldn't find by name, and `applied: false`
+  gives the `set_agent_folders` call to make. If the new version expects different folders,
+  `get_agent_folders`, then `set_agent_folders` with its `revision` right when the version goes
+  live, after the user's yes: it changes the live runs too. The briefing stays on unless the user
+  asked for each run to start fresh.
 
 ### When the organization requires submission review
 
@@ -124,11 +145,11 @@ Use the shared submission workflow when the user requests admin review. Import
 an unfinished candidate with `promote: false` and remote execution off, finish
 its readiness requirements, then `submit_agent_for_approval`. Read the returned
 `submission_id` and locked `agent_version`; submission computes the value packet
-and snapshots the version itself, and does not publish it. An org admin reviews
+and snapshots the version itself, and does not publish it. An org admin or a power user reviews
 that submission in ACTAVA and authorizes the exact decision before
 `decide_agent_submission`; approving atomically publishes the locked version.
 Use `withdraw_agent_submission` only to withdraw the submitter's open request
-(or as its org admin). These tools do not answer a run's approval.
+(or as an org admin or a power user). These tools do not answer a run's approval.
 
 The routes are new and not yet deployed everywhere. A 404 is not permission to
 publish directly; use the approved review workflow in Fallback below. A timeout
@@ -213,7 +234,7 @@ with the tools:
 
 - **Deciding a skill review** (approve / reject / dismiss).
 - **Agent submission review where the new submission tools are not deployed.**
-  Submit from the agent's approval workflow and have its org admin review the
+  Submit from the agent's approval workflow and have an org admin or a power user review the
   locked version there. Do not bypass required review with a direct live change.
 - **A new version of a skill already in the org store**, only where
   `upload_org_skill_version` says the environment does not serve that route yet — the

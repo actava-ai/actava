@@ -1,6 +1,6 @@
 ---
 name: investigate-run
-description: Investigate one failing — or "successful but wrong" — ACTAVA agent run in a customer org, from Claude Code or Codex over the platform MCP server, and write a repro note fit for an engineering channel. Use when the user says "why did this run fail", "this run says COMPLETED but nothing was written", "look at session …", "the customer says the output is wrong", "is this us or the platform", or hands over a session from triage-fleet. It starts from the platform's deterministic diagnosis of the run (diagnose_run for an API-started run, diagnose_session for a scheduled or chat run), then reads the session and its trace for what that can't see, pairs every tool call with its result by tool_call_id, checks that the expected artifact exists, compares the run's version with the live one (diff_agent_versions), looks for the same failure in sibling runs, and ends with a verdict — fix in the agent, or needs the platform. Read-only; the note carries no patient data.
+description: "Investigate an ACTAVA run that failed or produced an unexpected result. Start with diagnose_run for an API run or diagnose_session for a scheduled or chat run. Trace tool calls and capture evidence for a reproducible report."
 ---
 
 # Investigate: one run, to the step that failed
@@ -18,7 +18,13 @@ and their test orgs alike, are on `https://cloud.actava.ai/prod`; ACTAVA's own t
 also reads runs on its other environments. Read the run in the environment the
 connection uses (`whoami` names it), with a key for that org as
 `Authorization: Bearer <ACTAVA_API_KEY>`. `export_session` needs an admin key, and
-`diff_agent_versions` a write key owned by a developer, admin or owner.
+`diff_agent_versions` a write key owned by a developer, a power user or an org admin.
+A key made with a level (Read only or Full access) reads another run's status only:
+when `get_session` answers `_view: "status_only"`, it is the session's status and names
+no turn, so report it as that and say which turn it belongs to is unverified; follow the
+tool's note. A Full access key reads its own run's files (`read_session_file`) and its
+own ended run's compact result (`export_session`); the rest of a run's output and trace
+is read signed in to the ACTAVA app.
 
 **This reads a customer's real run.** Read metadata first; open output text,
 files and tool results only as far as the question needs, and only where the
@@ -27,7 +33,7 @@ session: never paste or send it into the note, a ticket or a chat. Describe a
 value by its shape ("a 10-character member id", "an empty array"), never by the
 value. A reproduction you run uses synthetic input.
 
-**Is this pack current?** This skill is part of **actava-cloud 0.10.0**. Once per session,
+**Is this pack current?** This skill is part of **actava-cloud 0.11.0**. Once per session,
 when the platform MCP tools are connected, call `whoami` and read `plugins.latest`: if
 it names a newer actava-cloud, tell the user once, with the update in `plugins.update`,
 then carry on. The tools themselves are already current.
@@ -47,6 +53,17 @@ whichever org the app last signed in to. Don't carry on silently. Before the fir
 user the org and environment `whoami` names, and change nothing until they confirm that org, or run
 `login.mjs` in the folder (step 4 of `/setup.md`) to give it its own key in the org they sign in to.
 If the user says the work spans orgs, carry on.
+
+**A project `.env`.** When code in this project will call ACTAVA itself (an app, a script, a test
+harness, CI, a deployment's environment variables) and the folder has no ACTAVA `.env` yet, make one
+without waiting to be asked: run `curl -fsSL https://cloud.actava.ai/login.mjs | node --input-type=module - --env <env>`
+in the project folder, with `<env>` the environment `whoami` names. If it says it is signing in to
+replace the saved key, or opens a browser, stop it and ask the user first: that is a new sign-in, not a
+copy. Signed in already, it copies the saved key to `./.env` (with `ACTAVA_ENV`,
+`ACTAVA_BASE_URL` and the org) with no browser, adds `.env` to `.gitignore`, keeps the copy current when
+the key is renewed, and never prints the key. It leaves a `.env` that holds a key of its own alone.
+Never open `.env` afterwards; tell the user it's there, and that an app they deploy should get a
+dedicated key from the API Keys page instead of this one (theirs, admin, and it expires).
 
 ## Tools
 
@@ -150,7 +167,15 @@ It is not available on production: there, read the trace from `get_session`
     `ingestion_error`, and what that answer says to do. A file that was not
     `ready` when the run searched means the run read an incomplete knowledge
     base: the verdict is the knowledge base, not the agent's prompt. A run
-    diagnosed "completed" can't show this; only these reads do.
+    diagnosed "completed" can't show this; only these reads do. If these reads
+    answer `kb_retired_use_folders` (or `get_agent` with `include_knowledge`
+    says `knowledge_unavailable_reason` `organization_uses_files`), the
+    organization keeps its documents in Files (`knowledge_store: folders` in
+    `get_agent_card_format`): the platform ignored the card's `kb_scopes` and
+    `Knowledge` tool, so the run had no knowledge base to search. That answer is
+    settled, not an outage: don't call them again. The verdict is the card: the
+    documents belong in a folder the agent uses (`get_agent_folders` shows what
+    it has).
 
 ## 3. Check the artifact
 
@@ -229,7 +254,7 @@ Hand it to the user to post. This skill posts nothing.
 ## Fallback: the dashboard
 
 Where the environment serves no export, an org admin can read the run in the
-dashboard's API Runs page: its trace, and its "why it failed" diagnosis, which
+dashboard's API Runs page (a power user can too, for a run their own key submitted): its trace, and its "why it failed" diagnosis, which
 `diagnose_run` reads on the key (`diagnose_session` for a run the API didn't
 start).
 

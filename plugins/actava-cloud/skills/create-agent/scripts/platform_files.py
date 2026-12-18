@@ -65,6 +65,7 @@ import zipfile
 # (the folder with .git), never the home folder's own: its key, environment, base and org are used
 # together, and a shell variable that says otherwise stops the script. No such .env: the
 # shell's key, else the key login.mjs saved for every folder (~/.actava/credentials.env). Never a keychain.
+os.umask(0o077)  # Run data and downloads are private to the current user.
 SETTINGS = ("ACTAVA_API_KEY", "ACTAVA_ENV", "ACTAVA_BASE_URL", "ACTAVA_KEY_ORG_ID", "ACTAVA_ORG_NAME", "ACTAVA_ORG_ID")
 BASES = {"local": "http://localhost:8080", "dev": "https://api.dev.actava.ai", "stg": "https://api.stg.actava.ai", "prod": "https://api.actava.ai"}
 # No default environment. Customers build in a test org on production; ACTAVA's own team also has
@@ -115,13 +116,32 @@ def project_env(cwd=None):
     return None, None
 
 
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    """An API key belongs only to the selected API origin."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+api = urllib.request.build_opener(NoRedirect())
+
+
 def base_from_env():
-    """ACTAVA_BASE_URL (ACTAVA_BASE is the older name), else ACTAVA_ENV's base. There is no default
-    environment: with neither set, it stops (exit 2) before anything is sent."""
-    base = (os.getenv("ACTAVA_BASE_URL") or os.getenv("ACTAVA_BASE") or "").strip()
+    """Validate the destination before reading attachments or sending a key."""
+    base = os.getenv("ACTAVA_BASE_URL") or os.getenv("ACTAVA_BASE") or ""
     if base:
-        if not re.match(r"^https?://", base):
-            sys.stderr.write("ACTAVA_BASE_URL must be an http(s) URL\n")
+        try:
+            parsed = urllib.parse.urlsplit(base)
+            host = parsed.hostname
+            port = parsed.port  # raises for malformed and out-of-range ports
+            local = host in ("localhost", "127.0.0.1", "::1")
+            if (not host or parsed.username is not None or port == 0 or
+                    not (parsed.scheme == "https" or parsed.scheme == "http" and local) or
+                    any(c in base for c in "?#\\") or re.search(r"[\x00-\x20\x7f]", base)):
+                raise ValueError()
+        except ValueError:
+            sys.stderr.write("ACTAVA_BASE_URL must be an HTTPS URL without credentials, query or fragment. "
+                             "Plain HTTP is allowed only on loopback. Nothing was sent.\n")
             sys.exit(2)
         return base.rstrip("/")
     env = (os.getenv("ACTAVA_ENV") or "").strip()
@@ -129,7 +149,7 @@ def base_from_env():
         sys.stderr.write(NO_ENV)
         sys.exit(2)
     if env not in BASES:
-        sys.stderr.write(f"ACTAVA_ENV must be local, dev, stg or prod (got {env!r})\n")
+        sys.stderr.write("ACTAVA_ENV must be local, dev, stg or prod\n")
         sys.exit(2)
     return BASES[env]
 
@@ -177,8 +197,9 @@ def use_project_settings():
         os.environ.update(values)
         where = "your saved key" if saved else f"key from {shown}"
     if os.environ.get("ACTAVA_API_KEY") and os.environ.get("ACTAVA_SETTINGS_SHOWN") != "1":
-        org = (os.environ.get("ACTAVA_ORG_NAME") or os.environ.get("ACTAVA_KEY_ORG_ID") or "").strip() or "org not recorded (run login.mjs again)"
-        sys.stderr.write(f"ACTAVA: {org} ({(os.environ.get('ACTAVA_ENV') or '').strip() or 'ACTAVA_BASE_URL'}, {base_from_env()}), {where}\n")
+        org = (os.environ.get("ACTAVA_ORG_NAME") or "").strip() or "org name not recorded (run whoami)"
+        origin = urllib.parse.urlsplit(base_from_env())
+        sys.stderr.write(f"ACTAVA: {org} ({(os.environ.get('ACTAVA_ENV') or '').strip() or 'ACTAVA_BASE_URL'}, {origin.scheme}://{origin.netloc}), {where}\n")
 MAX_SKILL_FILES = 200
 SAFE_NAME = re.compile(r"[^A-Za-z0-9._-]+")
 # Control characters and the invisible formatting ones (bidi overrides, zero-width).
@@ -212,7 +233,8 @@ def api_key():
 
 class PlatformError(Exception):
     def __init__(self, status, detail):
-        super().__init__(f"HTTP {status}: {detail}")
+        # Keep structured detail for known recovery paths. Never echo a response body.
+        super().__init__(f"HTTP {status}" if status else "Connection failed")
         self.status = status
         self.detail = detail
 
@@ -233,21 +255,22 @@ def request(method, path, query=None, body=None, content_type=None, raw=False, t
             headers["Content-Type"] = "application/json"
     req = urllib.request.Request(url, data=data, method=method, headers=headers)
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
+        with api.open(req, timeout=timeout) as resp:
             payload = resp.read()
             if raw:
                 return payload, resp.headers.get("Content-Type")
             return json.loads(payload.decode() or "null")
     except urllib.error.HTTPError as e:
-        text = e.read().decode(errors="replace")
+        text = e.read(8192).decode(errors="replace")
+        e.close()
         try:
             parsed = json.loads(text)
             detail = parsed.get("detail", parsed) if isinstance(parsed, dict) else parsed
         except ValueError:
             detail = text[:500]
         raise PlatformError(e.code, detail if isinstance(detail, str) else json.dumps(detail)) from None
-    except urllib.error.URLError as e:
-        raise PlatformError(0, f"could not reach {base_url()}: {e.reason}") from None
+    except (urllib.error.URLError, OSError, ValueError) as e:
+        raise PlatformError(0, type(e).__name__) from None
 
 
 def quote(seg):
@@ -387,7 +410,16 @@ def cmd_kb_upload(args):
         parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="agent_id"\r\n\r\n{agent}\r\n'.encode())
     parts.append(f"--{boundary}--\r\n".encode())
     log(f"  upload {name} {len(data)} B to {'agent ' + agent if agent else 'the organization'}'s knowledge base")
-    result = request("POST", "/v1/external/knowledge-base/files", body=b"".join(parts), content_type=f"multipart/form-data; boundary={boundary}")
+    try:
+        result = request("POST", "/v1/external/knowledge-base/files", body=b"".join(parts), content_type=f"multipart/form-data; boundary={boundary}")
+    except PlatformError as e:
+        # An organization that keeps its documents in Files has no knowledge base: not a failed
+        # upload to retry. The document goes into a folder the agent uses instead.
+        if e.status == 409 and "kb_retired_use_folders" in str(e.detail):
+            die("409 kb_retired_use_folders: this organization keeps its documents in Files, not the Knowledge Base. "
+                "Nothing was added. Put the document in a folder in Files and let the agent use that folder "
+                "(MCP: upload_folder_file, then set_agent_folders; or the app: Files, then the agent's Builder).", 1)
+        raise
     out(result)
     if agent and isinstance(result, dict) and result.get("scope") == "organization":
         log("WARNING: agent_id was sent but the platform filed the document org-wide: every agent with kb_scopes "
@@ -504,7 +536,16 @@ def main(argv):
     try:
         COMMANDS[argv[0]](argv[1:])
     except PlatformError as e:
-        log(f"the platform refused it ({e}). The key needs write; a store skill's version needs an org-admin owner.")
+        hint = {
+            0: "Check the API origin, network and response format.",
+            401: "Sign in again and check the selected environment.",
+            403: "Check the key's permissions and organization with whoami.",
+            404: "Check the resource and organization.",
+            429: "Wait before retrying. Check for a previous write first.",
+        }.get(e.status, "Check the command and the target resource before retrying.")
+        if 300 <= e.status < 400:
+            hint = "Redirect refused. Use the direct API origin."
+        log(f"Request failed ({e}). {hint}")
         sys.exit(1)
 
 

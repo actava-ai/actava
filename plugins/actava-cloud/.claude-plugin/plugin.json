@@ -1,7 +1,8 @@
 {
   "name": "actava-cloud",
-  "version": "0.10.0",
-  "description": "Build, run and release ACTAVA agents from Claude Code, Codex or Cowork over the ACTAVA cloud MCP server. create-agent (requirements intake, design, author the card, wire MCP servers and skills, import, go live, smoke-test), run-agent (single runs and batches, attachments, export analysis), deploy-version (the deploy-and-verify checklist for every new version), release-version (the release guard for a live agent: merged is not deployed) and investigate-run (one failing or wrong run, to a repro note and a verdict).",
+  "displayName": "ACTAVA Agent Cloud",
+  "version": "0.11.0",
+  "description": "Create, test, deploy and investigate ACTAVA agents from Claude Code, Codex or Cowork. Includes five skills and Python tools for reviewing batches.",
   "author": { "name": "ACTAVA AI", "email": "eng@actava.ai" },
   "homepage": "https://github.com/actava-ai/actava/tree/main/plugins/actava-cloud",
   "keywords": ["actava", "actava-cloud", "agent", "mcp", "build", "release", "investigate"]

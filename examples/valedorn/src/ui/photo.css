@@ -1,0 +1,25 @@
+#photo{position:absolute;inset:0;--unit:clamp(13px,1.06vw,19px);font:var(--unit)/1.38 var(--face)}
+#photo aside{pointer-events:auto;position:absolute;right:2.54vw;top:50%;transform:translateY(-50%);width:19em;max-width:47vw;max-height:94%;overflow-y:auto;scrollbar-width:thin;padding:1.24em 1.32em 1.1em;background:linear-gradient(120deg,#1c1c17ef,#0e110fdd);border:1px solid #ccad7487;box-shadow:0 0 0 4px #080d09a8,0 4px 12px #0005,inset 0 0 17px #050601aa}
+#photo header,#photo footer{display:flex;align-items:center;gap:.6em;color:var(--gold)}
+#photo header{padding:0 0 .98em;text-transform:uppercase;letter-spacing:.136em;margin-bottom:.9em;border-bottom:1px solid #b3965a63}
+#photo header svg{width:1.42em;transform:rotate(45deg)}
+#photo header button{margin-left:auto}
+#photo label{display:grid;grid-template-columns:1fr auto;gap:.244em .48em;padding:.164em .15em .52em;font-size:1.02em}
+#photo label.targeted{outline:1px solid #d3ad6d94;background:#eab8671a;outline-offset:1px}
+#photo output{color:var(--gold);font-variant-numeric:tabular-nums}
+#photo input{width:100%;height:1.09em;grid-column:1/-1;accent-color:#daa657;margin:0}
+#photo footer{padding-top:1em;border-top:1px solid #cca56950;justify-content:space-between;margin-top:.5em}
+#photo footer button{display:flex;gap:.54em;align-items:center}
+#photo button:hover{color:#fff9e7}
+#photo kbd{font-size:.89em;height:1.79em;min-width:1.79em}
+#photo button[data-photo=save]{padding:.51em .7em;background:#694b27c9;border:1px solid #a98a59}
+#photo .photo-keys{position:absolute;bottom:4vh;left:2.3vw;display:flex;flex-wrap:wrap;gap:.57em 1.3em;text-shadow:0 2px 3px #0b0502,0 0 9px black;max-width:63vw}
+#photo .photo-keys kbd{margin-right:.28em}
+#photo .thirds{position:absolute;left:33.333%;top:33.333%;width:33.333%;height:33.333%}
+#photo .thirds:before,#photo .thirds:after{content:'';position:absolute;border:1px solid #fefdeb85}
+#photo .thirds:before{inset:-100% 0;border-top-width:0;border-bottom-width:0}
+#photo .thirds:after{inset:0 -100%;border-left-width:0;border-right-width:0}
+#photo .finder{position:absolute;transform:translate(-50%,-50%);width:2.23em;height:2.23em;border:1px solid #ffe4a4;box-shadow:0 0 2px 1px #382b1b88}
+#photo .photo-message{position:absolute;top:4vh;left:50%;padding:.72em 1.58em;transform:translateX(-50%);background:#0b0d0be3;color:#ffdfa1;letter-spacing:.071em;border-block:1px solid #ba914d94}
+#photo:is(.clean,.capturing)>:not(.photo-message){display:none}
+@media(max-width:710px){#photo .photo-keys{max-width:42vw}#photo aside{padding:.85em}}
