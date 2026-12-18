@@ -1,6 +1,6 @@
 ---
 name: create-agent
-description: Create a new ACTAVA agent from customer requirements, end to end, from Claude Code or Codex over the platform MCP server — run requirements intake (turn a customer roadmap, audit spreadsheet, target JSON schema, and sample forms into a build spec via the "POC Delta" method), design the config from proven POC patterns including the deterministic-skill, continue-session HITL, and pull-merge-diff-push write-back patterns, author the agent export JSON, wire up MCP servers and platform skills, import and promote it, and smoke-test the first 2-3 cases, all through platform MCP tools with no browser. Use when the user wants to build/create/design a new ACTAVA (ACTAVA) agent for a customer or POC, turn customer requirements into an agent, map a form to a target schema, or stand up an agent in a test org. Hands off to run-agent / deploy-version for larger API test sets.
+description: "Create an ACTAVA agent from a brief, map its inputs, connect skills and MCP tools, validate the card, and check a first run in a test organization."
 ---
 
 # ACTAVA agent builder
@@ -33,14 +33,20 @@ birth, phone numbers or emails). Data in a test org is synthetic too until the
 user confirms otherwise.
 
 **The key.** Build in a **test org** (or project) of your own, in the environment the
-session uses, where you are an org admin, with an `admin`-tier key you own. Never an
-org that serves real users: this skill imports, activates skills and goes live
-without asking at each step, which is right only where no real user is served. To
-change an agent that serves real users, use `release-version`. Several steps
-need an org-admin owner whatever the key tier: registering MCP servers,
-activating and promoting skills, `set_agent_live`, every Agent Workflows tool
-(Phase 5), webhooks and connector writes. Without that, stop at
-each of those steps and name the hand-off to an org admin.
+session uses, where you are an org admin or a power user, with an `admin`-tier key you
+own. Never an org that serves real users: this skill imports, activates skills and goes
+live without asking at each step, which is right only where no real user is served. To
+change an agent that serves real users, use `release-version`. Several steps need a key
+whose owner is an org admin or a power user, whatever the key tier: registering MCP
+servers, turning catalog skills on, `set_agent_live`, every Agent Workflows tool
+(Phase 5) and connector settings. Five steps stay in the dashboard for every key (403
+`HUMAN_UI_REQUIRED`, where the environment refuses them): `set_connector_token`,
+`set_connector_credentials`, `probe_mcp_url`, `test_mcp_adapter` and `set_mcp_adapter_secret`
+(setting or rotating one secret after creation); name each as a person's. Secrets given at
+creation are not among them: `register_mcp_server` stores an MCP server's token (3a), and
+`create_mcp_adapter` takes an adapter's `secrets` in the same call. Promoting a skill to the org store, a
+store skill's new versions and webhooks need an org admin. Where the key's owner lacks the role a step
+needs, stop at that step and name the hand-off to someone who has it.
 
 **The `actava-cloud` CLI.** Where this skill names a `actava-cloud …` command, check first that `actava-cloud`
 runs here (`command -v actava-cloud`); never assume it is installed. `whoami`'s `plugins.cli` says
@@ -56,11 +62,14 @@ never install a package called `actava-cloud` (any package of that name is not o
   (`ACTAVA_BASE_URL` the same way).
 - `actava-cloud card-format`: `get_agent_card_format` or `actava://docs/agent-card`. `actava-cloud run
   --repeat`: `run_agent` that many times.
-- Anything else, deletes among them (`actava-cloud kb rm`, `actava-cloud agent rm`): no stand-in. Tell the
-  user what to remove, by id, and that it needs the `actava-cloud` CLI, not published yet (or an org admin in
-  the dashboard); never call the REST route yourself to do it.
+- Deletes a key may make are tools (`delete_agent`, `delete_agent_schedule`, `delete_webhook`,
+  `delete_mcp_server` and the rest the tool list marks destructive): name what goes (its name and id),
+  call one only on the user's yes in this conversation, and pass on what it answers (a refusal says why
+  and where a person does it). Anything else (`actava-cloud kb rm` among them): no stand-in. Tell the
+  user what to remove, by id, and that it needs the `actava-cloud` CLI, not published yet (or an org
+  admin in the dashboard); never call the REST route yourself to do it.
 
-**Is this pack current?** This skill is part of **actava-cloud 0.10.2**. Once per session,
+**Is this pack current?** This skill is part of **actava-cloud 0.11.0**. Once per session,
 when the platform MCP tools are connected, call `whoami` and read `plugins.latest`: if
 it names a newer actava-cloud, tell the user once, with the update in `plugins.update`,
 then carry on. The tools themselves are already current.
@@ -110,6 +119,8 @@ The platform MCP tools this skill uses:
 - Agent card: `get_agent_card_format` (the format: read it first), `lint_agent_card`
 - Agent: `import_agent`, `export_agent`, `diff_agent_versions`, `set_remote_execution`,
   `set_connector_identity`, `create_agent_version`, `preview_agent_live`, `set_agent_live`
+- Folders: `list_folders`, `create_folder`, `upload_folder_file`, `list_folder_files`,
+  `read_folder_file`, `get_agent_folders`, `set_agent_folders`
 - Several agents (Agent Workflows; the tool names still say workspace): `create_workspace`, `get_workspace`, `set_workspace_steps`,
   `set_workspace_remote_execution`, `run_workspace`, `get_workspace_run`,
   `export_workspace` / `import_workspace`
@@ -167,11 +178,11 @@ an agent built in the dashboard that uses the tool shows it in `export_agent`. A
 Google, Resend, GitHub …) is dropped while the org's connector isn't usable:
 `list_connectors` says how each is set up (`setup`): `set_connector_token` sets
 Slack's, `set_connector_credentials` Resend's and Twilio's, and `update_connector`
-switches GitHub, Google Workspace and Microsoft 365 on. Each needs an org admin's
-key and the user's yes. Where the platform has it, `set_connector_token` and
-`set_connector_credentials` refuse every key with 403 `HUMAN_UI_REQUIRED` and a `link`
-to the Connectors page: hand it to an org admin. Without one, name it as a hand-off instead of substituting
-another tool.
+switches GitHub, Google Workspace and Microsoft 365 on. Each needs an org admin's or a
+power user's key and the user's yes. Where the platform has it, `set_connector_token`
+and `set_connector_credentials` refuse every key with 403 `HUMAN_UI_REQUIRED` and a `link`
+to the Connectors page: hand it to an org admin or a power user. Without one, name it as a
+hand-off instead of substituting another tool.
 
 The one-page build spec that intake produces: business task, data sources,
 required output artifact and its exact schema, write-back target (if any),
@@ -298,7 +309,28 @@ Design rules the format doesn't cover:
   filled."*
 - **Exact-schema artifacts** are built by a deterministic skill (pattern 1), not
   written into the prompt.
-- **Documents the agent consults** (a policy, a checklist, a price list) go in
+- **Documents the agent consults** (a policy, a checklist, a price list): first
+  read `knowledge_store` in `get_agent_card_format` (it leads parts `fields`,
+  `tools` and `all`). The platform decides it per organization; never
+  guess it from a tool's description.
+  - `folders`: the organization keeps its documents in Files. Leave `kb_scopes`
+    and `Knowledge` out of the card, skip 3d, and put the documents in a folder
+    the agent uses (3e2: `upload_folder_file`, then the agent's folders). Tell the
+    user that is where they went.
+  - `kb`: as below.
+  - `unknown` (a key naming another organization, or a read that failed): ask
+    the platform before designing, with `list_knowledge_files`
+    (`scope: "organization"`). `kb_retired_use_folders` means `folders`; a page,
+    even an empty one, means `kb`. A `503` `KNOWLEDGE_STORE_UNAVAILABLE` means the
+    platform could not tell just then: ask once more, and treat a second one like
+    any other answer. If it answers anything else (a `403`, a
+    `405`), tell the user the store could not be read and build as for `kb`:
+    the import's `warnings` then say when the organization keeps its documents
+    in Files, and so does any knowledge-base tool (`kb_retired_use_folders`).
+    Either one means `folders`: take `kb_scopes` and `Knowledge` out and use a
+    folder.
+
+  With `kb` they go in
   its knowledge base, unless the format's `kb_scopes` note says the prompt is the
   better place (one small document most answers need): decide it in the design and
   say which. In the knowledge base, `kb_scopes` says whose (`agent`,
@@ -322,6 +354,13 @@ Design rules the format doesn't cover:
   or release readiness. Read the advisory findings too; verify unchecked requirements
   with the existing owning preview/readiness tools where available. Lint does not
   replace the real import's warnings, configuration readback or smoke-test guards.
+  On an organization that keeps its documents in Files (`knowledge_store: folders`),
+  a card naming `kb_scopes` or a Knowledge tool gets one warning added by platform-mcp
+  (`code: mcp_knowledge_ignored_files_org`, `source: platform-mcp`): they are ignored
+  there, so take them out and give the agent a Files folder. The platform's own
+  "add `kb_scopes`" / "add `Knowledge`" advice is left out of `warnings` there (it
+  stays in `lint_validation.issues`, named in the warning's `supersedes`): never add
+  `kb_scopes` to a card for a Files organization.
 - **Import matches by name.** On a shared org, confirm before upgrading an agent
   that exists (`force_upgrade`).
 - Referenced MCP servers and skills missing from the org are **stripped with a
@@ -332,7 +371,9 @@ Design rules the format doesn't cover:
 
 Order matters: **MCP server → platform skill → agent import → knowledge base**,
 so the import never strips anything, and an agent's own documents have the agent
-id they belong to.
+id they belong to. The last step is for an organization whose `knowledge_store`
+is `kb` (Phase 2); with `folders` the documents go into the agent's folder in 3e2
+instead.
 
 ### 3a. MCP server (only if the agent needs tools no attached server has)
 
@@ -467,7 +508,15 @@ the card. `import_agent` says so first: its result leads with a `lossy` block,
 (register the server, activate and promote the skill, pick a model from
 `list_models`), then import again with `force_upgrade: true`.
 
-### 3d. Knowledge base (only if the design has documents the agent consults)
+### 3d. Knowledge base (only if the design has documents the agent consults, and `knowledge_store` is `kb`)
+
+Skip this step when `get_agent_card_format` says `knowledge_store: folders`: the
+knowledge-base tools answer `kb_retired_use_folders` there and nothing is
+uploaded. Put the documents in a folder the agent uses (3e2) and tell the user.
+If any knowledge-base tool answers `kb_retired_use_folders` anyway (an upload,
+the `get_knowledge_file` poll below, `list_knowledge_files`), the organization
+keeps its documents in Files: never send the same call again, stop this step,
+take `kb_scopes` and `Knowledge` out of the card, and do the same.
 
 For a document already in your authorized platform workspace, prefer the
 pinned file-reference mode described by `upload_knowledge_file`, so the bytes
@@ -490,6 +539,9 @@ and it is the user's call. The code is often the environment, not the file:
 `parser_quota_exceeded` the parse service's credit, `vector_store_unavailable` the
 index. `parser_error` can be either: the tool's warning says how to tell. Re-uploading the
 same bytes fails the same way until the cause is fixed.
+The one exception is `kb_retired_use_folders` (as an `ingestion_error` or as a
+tool's answer): the organization moved to Files, so the document goes into a
+folder the agent uses, as this step's first paragraph says.
 `list_knowledge_files` shows what a scope holds, and the same file again answers
 with the one already there (`deduplicated: true`) on a current environment;
 elsewhere a repeat is a second copy. Removing a document is
@@ -501,11 +553,45 @@ not applied, the document is org-wide: stop and say so.
 ### 3e. Whose accounts the tools act as (only if the agent has Google, Slack or Microsoft tools)
 
 `set_connector_identity`: `person` (the account of whoever the run executes as),
-or `organization` (the org's own connection, which waits for an org admin's
-approval unless your key's owner is one). It lands on the draft, like any card
+or `organization` (the org's own connection, which waits for an org admin's or a power
+user's approval unless your key's owner is one of them). It lands on the draft, like any card
 change, so it reaches runs with the next live version. Where the environment
 doesn't serve it yet, it is a dashboard step: name it in the
 hand-off.
+
+### 3e2. Folders and the run-start briefing (only if the agent should keep files between runs)
+
+Read `get_agent_card_format` with `part: runtime` first: it says what each setting does, in words
+to explain to the user. Then ask them the two choices that are theirs, and never choose for them:
+
+1. **Where it works.** Its own folder, kept between runs, **one per person who runs it** (what it
+   learns from one person isn't shared with anyone else); or an **existing folder every run
+   shares**, whoever starts it; or **starting empty** every run. Who shares the folder follows
+   from this choice; there is no separate setting.
+2. **What else it can use.** Other folders, each as **Can read** or **Can edit**. `list_folders`
+   shows the ones you can give it and what you may give. A folder the user wants that doesn't
+   exist yet you can make (`create_folder`) and fill (`upload_folder_file`); sharing it with other
+   people (`add_folder_member`, `set_folder_general_access`) is their call: ask first. With no home, API and scheduled runs still
+   get them; Conversations runs don't.
+
+The briefing (each run starts with summaries of its last runs and what changed in its folder) is
+on by default. Leave it on unless the user wants each run to start fresh; if the tool says this
+environment can't turn it off yet, tell them. Don't write "keep a run log" into the prompt: the
+briefing already gives the agent its earlier runs. "Save useful notes and results in your folder"
+stays.
+
+Set them in the same flow: `create_agent` with `folders`, or the card's `folders` block for
+`import_agent` (its own folder or starting empty, plus folders by name), or `set_agent_folders`
+for an existing shared folder or an agent that exists (send the `revision` from
+`get_agent_folders`). Read the answer's `folders` (or `warnings`): its `import_warnings` name a
+folder that couldn't be found by name, and `applied: false` comes with a `next_step` saying what
+fixes it. A name the org doesn't have (or has twice) is the user's choice, not a retry: ask which
+folder to use, then attach it by `folder_id`. A refusal's `refused_field` says which entry. Folder
+settings belong to the agent, not to a version: they reach every run at once, so on a live agent
+tell the user which runs change and get their yes first. After a test run, check what it wrote where the user
+will look for it: `list_folder_files` and `read_folder_file` on the folder, not only the agent's reply. For its own folder per person, remote
+execution must be off when the folders are saved (an import does that order itself); turn it on in
+Phase 4 with `personal_folder_choice: keep`.
 
 ### 3f. Post-import checks
 
@@ -520,6 +606,8 @@ hand-off.
   (pattern 9).
 - Import upgrades can advance the version by more than one; read the number from
   the result, don't assume it.
+- If 3e2 ran: `get_agent_folders` shows the home, scope, briefing and attached folders as
+  designed.
 
 ## Phase 4 — Make it runnable, then smoke-test (first 2-3 cases)
 
@@ -531,9 +619,9 @@ hand-off.
 2. `preview_agent_live` (what going live changes) → `set_agent_live`, with the
    version the import answered. An import with `promote: true` already cut that
    version; `create_agent_version` is only for changes made in the draft afterwards
-   (right after a promoted import it creates nothing: `created: false`). Going live needs the key's owner to be an org admin; a
-   developer's key gets a 403 telling it to submit for approval — stop and hand
-   off rather than starting that governance flow.
+   (right after a promoted import it creates nothing: `created: false`). Going live needs the key's owner to be an org admin or a
+   power user; a developer's key gets a 403 telling it to submit for approval — stop and
+   hand off rather than starting that governance flow.
 
 ### Smoke-test (2-3 cases, then stop)
 
@@ -614,8 +702,8 @@ For a workflow (its tools and ids are still named `workspace`):
 2. `set_workspace_remote_execution` `enabled: true` (admin key), then
    `get_workspace`: `ready_to_run` true and `next_steps` empty.
 3. Smoke-test with `run_workspace` (`rows: [{"input": "..."}]`, and
-   `version: "live"`: an admin's or owner's run otherwise executes unpinned steps'
-   DRAFTS) and follow it with `get_workspace_run` alone. Between steps the
+   `version: "live"`: an org admin's or a power user's run otherwise executes unpinned
+   steps' DRAFTS) and follow it with `get_workspace_run` alone. Between steps the
    workflow continues the shared session's `StepHandoff` by itself. A newer
    platform says so (`RUNNING`, `hitl.continued_by: "workspace"`); an older one
    reads `PAUSED`. Either way, don't `resume_session` it.
@@ -626,10 +714,11 @@ For a workflow (its tools and ids are still named `workspace`):
    read the last step's session, and check each step's files
    reached the next.
 4. To move the whole build to another org or environment: `export_workspace`,
-   then `preview_workspace_import` and `import_workspace` there. The bundle
-   leaves out what to redo after it:
+   then `preview_workspace_import` and `import_workspace` there. The preflight is advisory:
+   the import decides on what it finds when it runs, so report what the import's answer
+   says it did, not the preview. The bundle leaves out what to redo after it:
    - upload the custom skills and point each card at its new key;
-   - upload the knowledge files;
+   - upload the knowledge files (`knowledge_store` `kb`), or put them in the folders the agents use (`folders`);
    - set the workflow's instructions;
    - switch remote execution on;
    - set the agents live;
@@ -683,7 +772,7 @@ off.
 ## Fallback: the dashboard
 
 A few steps are not tools, on purpose or for now. Do them in the dashboard of
-the environment you build on (or ask an org admin to), then continue with the tools:
+the environment you build on (or ask an org admin or a power user to), then continue with the tools:
 
 - **Deciding a skill review** (approve / reject / dismiss) — a person's call;
   the key's owner would otherwise be recorded as the reviewer.
@@ -695,7 +784,7 @@ the environment you build on (or ask an org admin to), then continue with the to
   act as the person who runs the agent (their own grant; `run_agent` `act_as`
   starts a run as a member).
 - **Org connectors other than Slack and the Google switch** — Resend (the
-  platform's email tool), GitHub, Twilio, Gamma: an org admin configures them.
+  platform's email tool), GitHub, Twilio, Gamma: an org admin or a power user configures them.
   Until then their tools are dropped on import; say so,
   don't substitute a tool that acts as someone else.
 - **Whose connectors a run uses** and **an Agent Workflow**, only where the
@@ -706,7 +795,7 @@ the environment you build on (or ask an org admin to), then continue with the to
 
 Do not use "Submit for approval" to make an agent runnable; it starts a
 governance flow that blocks on a schedule decision. `set_agent_live` with an
-org admin's key is the path.
+org admin's or a power user's key is the path.
 
 ## Failure triage (creation-time)
 
@@ -720,11 +809,11 @@ org admin's key is the path.
 | skill `status: in_review` | a high-risk skill — an org admin reviews it in the dashboard |
 | runs still use the old skill | the activated version isn't the one you uploaded — `activate_org_skill` with this upload's `version_id` |
 | someone else's import of the card dropped the skill | it's still your personal skill — `promote_org_skill` (the key stays the same), then they import again |
-| `set_agent_live` 403 "submit for approval" | the key's owner isn't an org admin — hand off |
+| `set_agent_live` 403 "submit for approval" | the key's owner is neither an org admin nor a power user — hand off |
 | `404 has no promoted version` from a run | no version yet — `create_agent_version` |
-| `get_knowledge_file` ends `failed` (`provider_auth_failed`, `parser_error`, …) | ingest was refused; often the environment, sometimes the document (its warning says which). Stop and report the code (3d); keep the document in the knowledge base, never move it into the prompt |
+| `get_knowledge_file` ends `failed` (`provider_auth_failed`, `parser_error`, …) | ingest was refused; often the environment, sometimes the document (its warning says which). Stop and report the code (3d); keep the document in the knowledge base, never move it into the prompt. Only `kb_retired_use_folders` is different: the organization keeps its documents in Files, so it goes in a folder the agent uses (3e2) |
 | every run `FAILED` `AGENT_REBUILD_FAILED` "unknown tool names (builtin)" | the card names a tool the runtime can't build, though the import kept it — on an older platform usually `AgentKnowledge` / `OrganizationKnowledge` (the current one renames them): use `Knowledge` with `kb_scopes` |
-| import drops a tool: "connector (…) is not configured for this organization" | the org's connector for it — `set_connector_token` (Slack), `set_connector_credentials` (Resend, Twilio), `update_connector` (GitHub, Google, Microsoft), each with an org admin's key (where the platform has it the first two answer 403 `HUMAN_UI_REQUIRED`: an org admin sets them on the Connectors page the `link` names); else an org admin (Fallback) |
+| import drops a tool: "connector (…) is not configured for this organization" | the org's connector for it — `set_connector_token` (Slack), `set_connector_credentials` (Resend, Twilio), `update_connector` (GitHub, Google, Microsoft), each with an org admin's or a power user's key (where the platform has it the first two answer 403 `HUMAN_UI_REQUIRED`: an org admin or a power user sets them on the Connectors page the `link` names); else one of them (Fallback) |
 | `resume_session` → `NO_PENDING_INTERRUPT` on a `StepHandoff` pause | a section boundary the platform continues by itself — wait, don't resume |
 | every run pauses on the first `Write` (a skill's input file, a scratch file), not on the case that needs a person | the gate is on a general tool, and a gate is unconditional — gate a single-purpose tool, or let the skill's code decide and make the one gated call only for the flagged case (pattern 9) |
 | the approver can't tell what they are approving (a token, a file path) | the gated call's arguments are the reviewer's whole screen — put the record, the amount and the reason in them (pattern 9) |

@@ -1,0 +1,39 @@
+name: Bug report
+description: Report a reproducible problem with the plugin, connection or Valedorn.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use synthetic inputs. Never paste keys, organization or session IDs, transcripts, recordings or private URLs.
+        For a security issue, follow [SECURITY.md](https://github.com/actava-ai/actava/security/policy).
+  - type: dropdown
+    id: area
+    attributes:
+      label: Where did the problem occur?
+      options:
+        - Installation or sign-in
+        - Skill or script
+        - Agent Cloud tools
+        - Valedorn
+        - Documentation
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Client, plugin version and operating system
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we reproduce this with synthetic data?
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What happened and what did you expect?
+      description: Include a sanitized error code if one is available.
+    validations:
+      required: true

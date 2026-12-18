@@ -1,44 +1,17 @@
 #!/usr/bin/env python3
-"""Summarize a batch of actAVA runs: outcomes, cost in credits, tools, and what tools ANSWERED.
+"""Summarize ACTAVA batches offline without printing messages or tool payloads.
 
-  python3 analyze_runs.py                         # the newest batch folder
-  python3 analyze_runs.py ~/.actava/runs/<batch>    # a given batch
-  TOOL=some_tool_name python3 analyze_runs.py     # drill into one tool
-
-The newest batch is the most recently changed folder under $ACTAVA_RUNS_DIR, else
-~/.actava/runs, where actava_run.py writes them.
-
-Outcomes come from _results.jsonl (one row per run) when the batch has one, so a
-run that never produced an export is still counted: paused, still running,
-unknown, failed to submit, or COMPLETED with a failed export. A run counts as
-completed only when its export was saved.
-
-Two things this deliberately does NOT do:
-  * treat tools_counts as an item count -- one call can carry an array of items,
-    so call count / item count is a meaningless ratio.
-  * trust anything the agent wrote about its own success -- it reports what the
-    agent believed. Ground truth is the tool's own result payload.
-
-Cost is in credits. The billed figure (cost_ou from the session read, recorded by
-actava_run.py) is used when present; otherwise an ESTIMATE from token counts and
-the price table below, labelled as one.
+Use the newest batch under ACTAVA_RUNS_DIR (default ~/.actava/runs), or pass
+a directory. Set TOOL to a name or substring to classify tool results.
+A completed session needs an export for review. Call counts are not item
+counts. A tool's own result takes precedence over the agent's narration.
 """
-import os, sys, json, glob, re
+import argparse
+import json
+import math
+import os
 from collections import Counter
-
-FOCUS = os.getenv("TOOL", "")
-
-
-def newest_batch():
-    base = os.getenv("ACTAVA_RUNS_DIR") or os.path.join(os.path.expanduser("~"), ".actava", "runs")
-    dirs = [d for d in glob.glob(os.path.join(base, "*")) if os.path.isdir(d)]
-    dirs = [d for d in dirs if glob.glob(os.path.join(d, "run_*.json")) or os.path.exists(os.path.join(d, "_results.jsonl"))]
-    if not dirs:
-        sys.exit(f"no batch folders under {base}/ -- pass a folder, or set ACTAVA_RUNS_DIR")
-    return max(dirs, key=os.path.getmtime)
-
-
-OUTDIR = sys.argv[1] if len(sys.argv) > 1 else newest_batch()
+from pathlib import Path
 
 # Estimate only: per-1M-token rates, converted to credits (1 credit = 0.20 of the rate unit).
 PRICING = {
@@ -50,133 +23,212 @@ PRICING = {
 }
 
 
-def ou(tu, model):
-    if not model:
-        return None
+def newest_batch():
+    base = Path(os.getenv("ACTAVA_RUNS_DIR") or Path.home() / ".actava" / "runs")
+    batches = (
+        folder for folder in base.glob("*")
+        if folder.is_dir() and ((folder / "_results.jsonl").is_file() or any(folder.glob("run_*.json")))
+    )
+    return max(batches, key=lambda p: p.stat().st_mtime_ns, default=None)
+
+
+def objects(value):
+    if isinstance(value, list):
+        yield from (x for x in value if isinstance(x, dict))
+
+
+def mapping(value):
+    return value if isinstance(value, dict) else {}
+
+
+def count(value):
+    if isinstance(value, str) and value.isascii() and value.isdigit() and len(value) < 20:
+        value = int(value)
+    return value if type(value) is int and 0 <= value < 2**63 else 0
+
+
+def label(value):
+    if not isinstance(value, str):
+        return "unknown"
+    return "".join(c for c in value[:120] if c.isprintable()) or "unknown"
+
+
+def estimate(usage, model):
     key = model.split(":", 1)[-1].replace(".", "-")
-    p = next((v for k, v in PRICING.items() if key.startswith(k)), None)
-    if not p:
+    rates = next((v for k, v in PRICING.items() if key.startswith(k)), None)
+    if not rates or not usage:
         return None
-    inp = int(tu.get("input_tokens", 0) or 0)
-    out = int(tu.get("output_tokens", 0) or 0)
-    cr = min(int(tu.get("cache_read_input_tokens", 0) or 0), inp)
-    cw = min(int(tu.get("cache_creation_input_tokens", 0) or 0), inp - cr)
-    fresh = max(0, inp - cr - cw)
-    cost = (fresh * p["input"] + cr * p.get("cache_read", p["input"])
-            + cw * p.get("cache_write", p["input"]) + out * p["output"]) / 1_000_000
-    return cost / 0.20
+    inp = count(usage.get("input_tokens"))
+    out = count(usage.get("output_tokens"))
+    read = min(count(usage.get("cache_read_input_tokens")), inp)
+    write = min(count(usage.get("cache_creation_input_tokens")), inp - read)
+    fresh = inp - read - write
+    cost = (fresh * rates["input"] + read * rates.get("cache_read", rates["input"])
+            + write * rates.get("cache_write", rates["input"]) + out * rates["output"])
+    return cost / 1_000_000 / 0.20
 
 
-# ---- outcomes, from _results.jsonl -------------------------------------------
-rows = []
-results_path = os.path.join(OUTDIR, "_results.jsonl")
-if os.path.exists(results_path):
-    for line in open(results_path):
-        line = line.strip()
-        if line:
+def verdict(value, depth=0):
+    """Classify explicit booleans and MCP text envelopes. Never infer from prose."""
+    if depth > 3:
+        return "other"
+    if isinstance(value, str):
+        try:
+            value = json.loads(value)
+        except (ValueError, RecursionError):
+            return "other"
+    if not isinstance(value, dict):
+        return "other"
+    flags = [value.get(key) for key in ("accepted", "ok", "success")]
+    if value.get("isError") is True or value.get("error") or any(v is False for v in flags):
+        return "rejected"
+    if any(v is True for v in flags):
+        return "accepted"
+    nested = [verdict(item.get("text"), depth + 1)
+              for item in objects(value.get("content")) if item.get("type") == "text"]
+    if "structuredContent" in value:
+        nested.append(verdict(value["structuredContent"], depth + 1))
+    if "rejected" in nested:
+        return "rejected"
+    return "accepted" if "accepted" in nested else "other"
+
+
+def read_rows(path):
+    if not path.exists():
+        return
+    with path.open("rb") as source:
+        for number, line in enumerate(source, 1):
+            if not line.strip():
+                continue
             try:
-                rows.append(json.loads(line))
-            except Exception:
-                print(f"  !! unreadable row in {results_path}")
+                row = json.loads(line)
+                if not isinstance(row, dict) or not isinstance(row.get("final"), str):
+                    raise ValueError()
+            except (ValueError, RecursionError):
+                print(f"  !! unreadable row {number} in {path.name}")
+                continue
+            yield row
 
-files = sorted(glob.glob(os.path.join(OUTDIR, "run_*.json")))
-if not files and not rows:
-    sys.exit(f"no run_*.json or _results.jsonl in {OUTDIR}/")
 
-print(f"=== {OUTDIR} ===")
-if rows:
-    def outcome(r):
-        f = r.get("final")
-        if f == "COMPLETED":
-            return "completed" if r.get("export_ok") is True else "completed, export FAILED (not counted)"
-        if f in ("PAUSED", "AWAITING_APPROVAL"):
-            return f"paused ({f}) -- a person must decide"
-        if f == "STILL_RUNNING":
-            return "still running at the poll ceiling"
-        if f in ("FAILED", "CANCELLED", "INTERRUPTED", "SUBMIT_FAIL"):
-            return f.lower()
-        return f"unknown status ({f})"
-    outcomes = Counter(outcome(r) for r in rows)
-    done = outcomes.get("completed", 0)
-    print(f"runs       : {len(rows)}   completed (with export): {done}/{len(rows)}")
-    for k, c in outcomes.most_common():
-        print(f"  {c:>5}  {k}")
-    waiting = [r for r in rows if r.get("final") in ("PAUSED", "AWAITING_APPROVAL", "STILL_RUNNING")]
-    for r in waiting:
-        print(f"         {r.get('session_id')}  {r.get('final')}  -> resume or re-attach this session; never re-run it")
-else:
-    print("(no _results.jsonl: outcomes below cover exported runs only)")
+def outcome(row):
+    status = row["final"]
+    if status == "COMPLETED":
+        return "completed" if row.get("export_ok") is True else "completed, export FAILED (not counted)"
+    if status in ("PAUSED", "AWAITING_APPROVAL"):
+        return f"paused ({status}) -- a person must decide"
+    if status == "STILL_RUNNING":
+        return "still running at the poll ceiling"
+    if status in ("FAILED", "CANCELLED", "INTERRUPTED", "SUBMIT_FAIL", "SCRIPT_ERROR"):
+        return status.lower()
+    return f"unknown status ({label(status)})"
 
-# ---- exports ---------------------------------------------------------------
-est_ou = tin = tout = 0.0
-n_exp = 0
-tools = Counter()
-statuses = Counter()
-errors = Counter()
-tool_results = Counter()
-model = None
 
-for f in files:
-    try:
-        exp = json.load(open(f))
-    except Exception as e:
-        print(f"  !! unreadable {f}: {e}")
-        continue
-    for r in exp.get("runs", []):
+def exported_runs(files):
+    for file in files:
+        try:
+            with file.open("rb") as stream:
+                runs = mapping(json.load(stream)).get("runs")
+            if not isinstance(runs, list):
+                raise ValueError()
+        except (OSError, ValueError, RecursionError):
+            print(f"  !! unreadable export {label(file.name)}")
+            continue
+        for run in runs:
+            if isinstance(run, dict):
+                yield run
+            else:
+                print(f"  !! unreadable run in {label(file.name)}")
+
+
+def summarize(folder, focus):
+    rows = list(read_rows(folder / "_results.jsonl"))
+    files = sorted(folder.glob("run_*.json"))
+    if not rows and not files:
+        raise SystemExit(f"no run_*.json or readable _results.jsonl in {folder}/")
+    print(f"=== {folder} ===")
+    if rows:
+        outcomes = Counter(map(outcome, rows))
+        print(f"runs       : {len(rows)}   completed (with export): {outcomes['completed']}/{len(rows)}")
+        for name, total in outcomes.most_common():
+            print(f"  {total:>5}  {name}")
+        for row in rows:
+            if row["final"] in ("PAUSED", "AWAITING_APPROVAL", "STILL_RUNNING"):
+                print(f"  {label(row.get('session_id'))}  {row['final']}  -> resume or re-attach this session; never re-run it")
+    else:
+        print("(no readable _results.jsonl: outcomes cover exported runs only)")
+
+    models, statuses, errors = Counter(), Counter(), Counter()
+    tools, results = Counter(), Counter()
+    estimates = []
+    tin = tout = n_exp = 0
+    for run in exported_runs(files):
         n_exp += 1
-        statuses[r.get("status")] += 1
-        if r.get("error_code"):
-            errors[r["error_code"]] += 1
-        rj = r.get("run_json") or {}
-        model = rj.get("model") or model
-        tu = rj.get("token_usage") or {}
-        tin += int(tu.get("input_tokens", 0) or 0)
-        tout += int(tu.get("output_tokens", 0) or 0)
-        o = ou(tu, rj.get("model"))
-        if o:
-            est_ou += o
-        for k, v in (r.get("tools_counts") or {}).items():
-            tools[k] += v
-        if FOCUS:
-            for e in r.get("events", []):
-                p = e.get("payload") or {}
-                if FOCUS not in str(p.get("name") or ""):
-                    continue
-                if "result" in p:
-                    t = str(p["result"])
-                    if re.search(r'"(accepted|ok|success)":\s*true', t):
-                        tool_results["accepted"] += 1
-                    elif re.search(r'"(error|details)":', t):
-                        m = re.search(r'"(?:details|error)":\s*"([^"]{0,80})', t)
-                        tool_results[f"REJECTED: {m.group(1) if m else '?'}"] += 1
-                    else:
-                        tool_results["other"] += 1
+        statuses[label(run.get("status"))] += 1
+        if run.get("error_code"):
+            errors[label(run["error_code"])] += 1
+        info = mapping(run.get("run_json"))
+        model = label(info.get("model"))
+        models[model] += 1
+        usage = mapping(info.get("token_usage"))
+        tin += count(usage.get("input_tokens"))
+        tout += count(usage.get("output_tokens"))
+        cost = estimate(usage, model)
+        if cost is not None:
+            estimates.append(cost)
+        for name, calls in mapping(run.get("tools_counts")).items():
+            tools[label(name)] += count(calls)
+        if focus:
+            for event in objects(run.get("events")):
+                payload = mapping(event.get("payload"))
+                if focus in label(payload.get("name")) and "result" in payload:
+                    results[verdict(payload["result"])] += 1
 
-print(f"\nexports    : {n_exp}")
-print(f"model      : {model}")
-for s, c in statuses.most_common():
-    print(f"  {c:>5}  {s}")
-if errors:
-    print("error codes:")
-    for c, k in errors.most_common():
-        print(f"  {k:>5}x  {c}")
-print(f"\ninput tokens : {tin:,.0f}   ({tin/max(1,n_exp):,.0f}/run)")
-print(f"output tokens: {tout:,.0f}   ({tout/max(1,n_exp):,.0f}/run)")
-billed = [r["cost_ou"] for r in rows if isinstance(r.get("cost_ou"), (int, float))]
-if billed:
-    print(f"billed cost  : {sum(billed):.4f} credits   ({sum(billed)/len(billed):.4f}/run, {len(billed)} run(s))")
-elif est_ou:
-    print(f"cost ESTIMATE: {est_ou:.2f} credits   ({est_ou/max(1,n_exp):.4f}/run)  -- from the price table, not billed")
-else:
-    print("cost         : no billed cost recorded and model not in the price table")
+    print(f"\nexports    : {n_exp}")
+    print("model      : " + (", ".join(sorted(models)) or "unknown"))
+    for name, total in statuses.most_common():
+        print(f"  {total:>5}  {name}")
+    if errors:
+        print("error codes:")
+        for name, total in errors.most_common():
+            print(f"  {total:>5}x  {name}")
+    print(f"\ninput tokens : {tin:,}   ({tin/max(1,n_exp):,.0f}/run)")
+    print(f"output tokens: {tout:,}   ({tout/max(1,n_exp):,.0f}/run)")
+    billed = [cost for row in rows for cost in [row.get("cost_ou")]
+              if type(cost) in (int, float) and 0 <= cost < 2**63 and math.isfinite(cost)]
+    if billed:
+        print(f"billed cost  : {sum(billed):.4f} credits   ({len(billed)}/{len(rows)} runs recorded)")
+        if len(billed) < len(rows):
+            print("               partial cost only, missing runs excluded")
+    elif estimates:
+        print(f"cost ESTIMATE: {sum(estimates):.2f} credits   ({len(estimates)}/{n_exp} exports priced, not billed)")
+    else:
+        print("cost         : no billed cost or usable estimate")
 
-print("\n=== tool CALLS (not items — an array arg can carry many per call) ===")
-for k, v in tools.most_common(15):
-    print(f"  {v:>6}  {k}")
+    print("\n=== tool CALLS (one call may include multiple items) ===")
+    for name, total in tools.most_common(15):
+        print(f"  {total:>6}  {name}")
+    if focus:
+        print(f"\n=== results for '{label(focus)}' ===")
+        for name, total in results.most_common():
+            print(f"  {total:>6}  {name}")
+        if not results:
+            print("  (no result payloads matched, check the tool name)")
+    if files and not n_exp and not rows:
+        raise SystemExit("no readable runs")
 
-if FOCUS:
-    print(f"\n=== what '{FOCUS}' actually ANSWERED ===")
-    for k, v in tool_results.most_common(10):
-        print(f"  {v:>6}  {k}")
-    if not tool_results:
-        print("  (no result payloads matched — check the tool name)")
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("folder", nargs="?", type=Path)
+    args = parser.parse_args()
+    try:
+        folder = args.folder or newest_batch()
+        if folder is None:
+            parser.error("no batch folders found. Pass a folder or set ACTAVA_RUNS_DIR")
+        summarize(folder, os.getenv("TOOL", ""))
+    except OSError as error:
+        parser.error(error.strerror)
+
+
+if __name__ == "__main__":
+    main()

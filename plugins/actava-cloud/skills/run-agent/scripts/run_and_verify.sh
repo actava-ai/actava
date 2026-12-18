@@ -28,16 +28,9 @@
 #   1 a FAIL or a VERIFY block not written yet; 2 a usage error.
 set -uo pipefail                       # NOT -e: one failed item must not abort the batch
 HERE="$(cd "$(dirname "$0")" && pwd)"
-# Which org: the project's .env (the nearest one holding ACTAVA_API_KEY, up to the project root),
-# else the environment; a shell variable that contradicts it stops here. actava_run.py resolves it
-# (one stderr line names the org) and hands the settings back as exports, so the batch and every
-# run in it use the same ones. Nothing in .env is executed.
-SETTINGS_EXPORTS="$(python3 "$HERE/actava_run.py" --resolve-env)" || exit 2
-eval "$SETTINGS_EXPORTS"
-export ACTAVA_SETTINGS_SHOWN=1
-if [ -z "${ACTAVA_API_KEY:-}" ]; then
-  echo "Set ACTAVA_API_KEY first." >&2; exit 2
-fi
+# Each runner reads the same project settings. Never pass a key through stdout
+# or evaluate shell code from a project file.
+umask 077
 
 AGENT="${1:?usage: ./run_and_verify.sh <AGENT_ID> [message]}"
 MESSAGES=("${2:-Process the standard synthetic test input}")
@@ -48,7 +41,7 @@ if [ -n "${ACTAVA_SESSION_ID:-}" ]; then
 fi
 RUNS_BASE="${ACTAVA_RUNS_DIR:-$HOME/.actava/runs}"
 OUT="${OUTDIR:-$RUNS_BASE/verify-$(printf '%s' "$AGENT" | tr -c 'A-Za-z0-9_-' '-')-$(date +%Y%m%d-%H%M%S)-$$}"   # $$: two runs in one second stay apart
-mkdir -p "$OUT"
+mkdir -p "$OUT" || exit 2
 
 notify() {                             # desktop notification (macOS); no-op elsewhere
   [ "${NOTIFY:-1}" = "0" ] && return 0
